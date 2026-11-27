@@ -10,18 +10,18 @@
     "hardware_warning": ""
   },
   "tunables": [
-    {"key": "extension_peak_torque", "label": "伸展峰值力矩", "type": "float", "min": 0.0, "max": 10.0, "step": 0.5, "unit": "Nm", "group": "髋关节电机", "help": "辅助侧着地后伸展阶段的峰值力矩"},
-    {"key": "flexion_peak_torque", "label": "屈曲峰值力矩", "type": "float", "min": -10.0, "max": 0.0, "step": 0.5, "unit": "Nm", "group": "髋关节电机", "help": "非辅助侧着地后屈曲阶段的峰值力矩（负值）"},
-    {"key": "extension_peak_fraction", "label": "伸展峰值时刻", "type": "float", "min": 0.1, "max": 0.9, "step": 0.01, "unit": "", "group": "髋关节电机", "help": "峰值出现在伸展半步中的比例位置"},
-    {"key": "flexion_peak_fraction", "label": "屈曲峰值时刻", "type": "float", "min": 0.1, "max": 0.9, "step": 0.01, "unit": "", "group": "髋关节电机", "help": "峰值出现在屈曲半步中的比例位置"},
-    {"key": "hip_motor_enabled", "label": "启用髋电机", "type": "bool", "group": "髋关节电机", "help": "关闭后不打开、不扫描髋电机串口（仅调试膝踝气动用）"},
-    {"key": "assist_side", "label": "辅助侧（髋电机关闭时）", "type": "choice", "choices": [["right", "右侧"], ["left", "左侧"]], "group": "髋关节电机", "help": "启用髋电机时由电机 ID 自动识别，此项不生效"},
-    {"key": "pneumatic_enabled", "label": "启用膝踝气动", "type": "bool", "group": "膝踝气动", "help": "关闭后不初始化 MotorHAT / ADS1115"},
-    {"key": "ankle_pressure_upper_kpa", "label": "踝关节降速阈值", "type": "float", "min": 10.0, "max": 200.0, "step": 5.0, "unit": "kPa", "group": "膝踝气动", "help": "踝泵连续达到此气压后切换为保持速度（不是限压保护）"},
-    {"key": "knee_pressure_upper_kpa", "label": "膝关节降速阈值", "type": "float", "min": 10.0, "max": 200.0, "step": 5.0, "unit": "kPa", "group": "膝踝气动", "help": "膝泵连续达到此气压后切换为保持速度（不是限压保护）"},
-    {"key": "pump_fast_speed", "label": "快速充气 PWM", "type": "int", "min": 0, "max": 255, "step": 5, "unit": "/255", "group": "膝踝气动", "help": "未达压时的气泵驱动值"},
-    {"key": "pump_hold_speed", "label": "保持 PWM", "type": "int", "min": 0, "max": 255, "step": 5, "unit": "/255", "group": "膝踝气动", "help": "达压后的气泵驱动值，不能大于快速充气 PWM"},
-    {"key": "exhaust_stage_duration", "label": "每段泄气时长", "type": "float", "min": 0.5, "max": 10.0, "step": 0.5, "unit": "秒", "group": "膝踝气动", "help": "两段泄气各自持续的时间"}
+    {"key": "extension_peak_torque", "label": "伸展峰值力矩", "type": "float", "min": 0.0, "max": 10.0, "step": 0.5, "unit": "Nm", "group": "髋关节电机", "help": "辅助侧着地后伸展阶段的髋部助力峰值。助力不足、需要更多帮助时增大；感觉过猛或患者不适时减小"},
+    {"key": "flexion_peak_torque", "label": "屈曲峰值力矩", "type": "float", "min": -10.0, "max": 0.0, "step": 0.5, "unit": "Nm", "group": "髋关节电机", "help": "非辅助侧着地后屈曲阶段的髋部峰值力矩（负值，绝对值越大助力越强）。屈曲助力不足时增大绝对值；过强时减小绝对值"},
+    {"key": "extension_peak_fraction", "label": "伸展峰值时刻", "type": "float", "min": 0.1, "max": 0.9, "step": 0.01, "unit": "", "group": "髋关节电机", "help": "伸展峰值在伸展半步中出现的位置（0.1 最早，0.9 最晚）。峰值来得太早、患者觉得过早用力时增大；峰值偏晚、跟不上步态时减小"},
+    {"key": "flexion_peak_fraction", "label": "屈曲峰值时刻", "type": "float", "min": 0.1, "max": 0.9, "step": 0.01, "unit": "", "group": "髋关节电机", "help": "屈曲峰值在屈曲半步中出现的位置（0.1 最早，0.9 最晚）。峰值偏早时增大，偏晚时减小"},
+    {"key": "hip_motor_enabled", "label": "启用髋电机", "type": "bool", "group": "髋关节电机", "help": "关闭后不驱动、也不扫描髋电机，只用于单独调试膝踝气动。正式实验必须开启"},
+    {"key": "assist_side", "label": "辅助侧（髋电机关闭时）", "type": "choice", "choices": [["right", "右侧"], ["left", "左侧"]], "group": "髋关节电机", "help": "髋电机关闭时使用的辅助侧。髋电机开启时由电机 ID 自动识别，此项不生效"},
+    {"key": "pneumatic_enabled", "label": "启用膝踝气动", "type": "bool", "group": "膝踝气动", "help": "关闭后不驱动膝踝气泵和气阀，只做髋关节实验时使用"},
+    {"key": "ankle_pressure_upper_kpa", "label": "踝关节降速阈值", "type": "float", "min": 10.0, "max": 200.0, "step": 5.0, "unit": "kPa", "group": "膝踝气动", "help": "踝泵气压连续达到该值后，气泵由快速充气降为保持速度。踝部充气不足时增大；踝部感觉过紧时减小。这不是安全限压"},
+    {"key": "knee_pressure_upper_kpa", "label": "膝关节降速阈值", "type": "float", "min": 10.0, "max": 200.0, "step": 5.0, "unit": "kPa", "group": "膝踝气动", "help": "膝泵气压连续达到该值后，气泵由快速充气降为保持速度。膝部充气不足时增大；膝部感觉过紧时减小。这不是安全限压"},
+    {"key": "pump_fast_speed", "label": "快速充气 PWM", "type": "int", "min": 0, "max": 255, "step": 5, "unit": "/255", "group": "膝踝气动", "help": "未达到降速阈值前气泵的驱动值。充气明显偏慢时增大；一般保持 255"},
+    {"key": "pump_hold_speed", "label": "保持 PWM", "type": "int", "min": 0, "max": 255, "step": 5, "unit": "/255", "group": "膝踝气动", "help": "达到降速阈值后的驱动值，应不大于快速充气值。压力下降较快、需要补气时增大；压力偏高时减小"},
+    {"key": "exhaust_stage_duration", "label": "每段泄气时长", "type": "float", "min": 0.5, "max": 10.0, "step": 0.5, "unit": "秒", "group": "膝踝气动", "help": "每个关节泄气的时间，两个关节各一段。气囊没有泄干净时增大；想缩短结束等待时减小"}
   ],
   "config": {
     "linux_left_insole_port": "/dev/serial/by-path/platform-xhci-hcd.1-usb-0:1.4:1.0-port0",

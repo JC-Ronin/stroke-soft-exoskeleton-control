@@ -15,6 +15,8 @@
 两个气泵各自先按高速 PWM 运行。电磁阀切换后等待 pressure_settle_seconds 再开始判断该泵连通气囊的气压；
 连续达到规定采样次数、且气压超过该关节的降速阈值（kPa）后，该关节气泵切换为较低的保持 PWM 并继续运行。
 两个关节互不影响；该阈值不是硬限压保护。
+结束泄气：先停止两个气泵，再按停止时的阀位逐个泄气——阀位为 0 的关节先切到 255 保持 exhaust_stage_duration 秒，
+再切回 0；另一关节随后同样处理。顺序随阀位变化，不固定。
 """
 
 from __future__ import annotations
@@ -29,6 +31,8 @@ from . import PneumaticMode
 SUBTITLE = "髋电机与膝踝双泵气动辅助"
 
 JOINTS = ("ankle", "knee")
+# 泄气前阀位需保持的时间（秒）；停止时若阀位刚切换不足该时间，先等待，保证读取的是稳定阀位。
+EXHAUST_VALVE_STEADY_SECONDS = 0.5
 # 每个关节电磁阀两侧的气囊；阀驱动值 255 时连通哪一个由配置 <joint>_valve_on_bag 决定。
 JOINT_BAGS = {"ankle": ("dorsiflexion", "plantarflexion"), "knee": ("flexion", "extension")}
 BAG_LABELS = {
@@ -262,14 +266,19 @@ class PneumaticController:
 
     def _run_exhaust_sequence(self) -> None:
         duration = float(self.config.exhaust_stage_duration)
-        for stage, mode in ((1, PneumaticMode.EXHAUST_STAGE_1), (2, PneumaticMode.EXHAUST_STAGE_2)):
-            self._set_outputs(
-                0,
-                {joint: bool(getattr(self.config, f"exhaust_stage_{stage}_{joint}_valve_on")) for joint in JOINTS},
-            )
+        # 先停止两个气泵，阀位暂不改变。
+        for joint in JOINTS:
+            self._set_pump_speed(joint, 0)
+        self._wait_valves_steady()
+        with self.lock:
+            steady = {joint: state.valve_on for joint, state in self.joints.items()}
+        # 按停止时的阀位决定顺序：阀位为 0 的关节先泄气，即切到相反位置保持 duration 秒再切回原位；另一关节随后同样处理。
+        for stage, joint in enumerate(sorted(JOINTS, key=lambda name: steady[name]), 1):
+            self._set_outputs(0, {**steady, joint: not steady[joint]})
             with self.lock:
-                self.mode = mode
+                self.mode = PneumaticMode.EXHAUST_STAGE_1 if stage == 1 else PneumaticMode.EXHAUST_STAGE_2
             time.sleep(duration)
+            self._set_outputs(0, steady)
 
         self._set_outputs(0, dict.fromkeys(JOINTS, False))
         self._release_all_outputs()
@@ -277,6 +286,13 @@ class PneumaticController:
             self.mode = PneumaticMode.RELEASED
             if not self.shutdown_requested:
                 self.desired_mode = PneumaticMode.IDLE
+
+    def _wait_valves_steady(self) -> None:
+        with self.lock:
+            last_switch = max(state.switched_at for state in self.joints.values())
+        remaining = EXHAUST_VALVE_STEADY_SECONDS - (time.monotonic() - last_switch)
+        if remaining > 0:
+            time.sleep(remaining)
 
     def _bag_for(self, joint: str, valve_on: bool) -> str:
         on_bag = getattr(self.config, f"{joint}_valve_on_bag")
