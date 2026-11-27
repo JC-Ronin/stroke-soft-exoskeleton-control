@@ -1,0 +1,26 @@
+# 实验数据、日志与密钥一律不提交
+logs/
+*.log
+*.csv
+*.npz
+*.npy
+recorded_data/
+01-recorded_data/
+pneumatic_test_logs/
+*.pem
+*.key
+id_*
+*_ed25519*
+*_rsa*
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# 编辑器
+.vscode/
+.idea/
+*.swp

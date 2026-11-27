@@ -1,0 +1,5 @@
+# 树莓派 5（rpi5-gpio conda 环境，Python 3.11）
+nicegui>=3.0
+numpy
+pyserial
+smbus2

@@ -1,0 +1,38 @@
+{
+  "profile": {
+    "id": "single_pump",
+    "title": "单泵全下肢",
+    "description": "髋关节电机 + 单个气泵经两个电磁阀给膝、踝充气（原 code-013）。",
+    "default": false,
+    "order": 2,
+    "pneumatic_variant": "single_pump",
+    "web_port": 8080,
+    "hardware_warning": "单泵方案与当前双泵方案的硬件连接不同，使用前必须改接：\n· MotorHAT：M3 接唯一气泵，M2 接膝关节电磁阀，M1 接踝关节电磁阀，M4 不接；\n· 气压传感器：两路分别接 ADS1115 AIN0 / AIN1；\n· 鞋垫：左鞋垫插 USB 1.1 口，右鞋垫插 USB 1.2 口。\n未改接就运行会驱动错误的阀和泵。"
+  },
+  "tunables": [
+    {"key": "extension_peak_torque", "label": "伸展峰值力矩", "type": "float", "min": 0.0, "max": 10.0, "step": 0.5, "unit": "Nm", "group": "髋关节电机", "help": "辅助侧着地后伸展阶段的峰值力矩"},
+    {"key": "flexion_peak_torque", "label": "屈曲峰值力矩", "type": "float", "min": -10.0, "max": 0.0, "step": 0.5, "unit": "Nm", "group": "髋关节电机", "help": "非辅助侧着地后屈曲阶段的峰值力矩（负值）"},
+    {"key": "extension_peak_fraction", "label": "伸展峰值时刻", "type": "float", "min": 0.1, "max": 0.9, "step": 0.01, "unit": "", "group": "髋关节电机", "help": "峰值出现在伸展半步中的比例位置"},
+    {"key": "flexion_peak_fraction", "label": "屈曲峰值时刻", "type": "float", "min": 0.1, "max": 0.9, "step": 0.01, "unit": "", "group": "髋关节电机", "help": "峰值出现在屈曲半步中的比例位置"},
+    {"key": "hip_motor_enabled", "label": "启用髋电机", "type": "bool", "group": "髋关节电机", "help": "关闭后不打开、不扫描髋电机串口（仅调试膝踝气动用）"},
+    {"key": "assist_side", "label": "辅助侧（髋电机关闭时）", "type": "choice", "choices": [["right", "右侧"], ["left", "左侧"]], "group": "髋关节电机", "help": "启用髋电机时由电机 ID 自动识别，此项不生效"},
+    {"key": "pneumatic_enabled", "label": "启用膝踝气动", "type": "bool", "group": "膝踝气动", "help": "关闭后不初始化 MotorHAT / ADS1115"},
+    {"key": "pressure_upper_kpa", "label": "降速阈值", "type": "float", "min": 10.0, "max": 200.0, "step": 5.0, "unit": "kPa", "group": "膝踝气动", "help": "两路气压连续超过此值后气泵切换为保持速度（不是限压保护）"},
+    {"key": "pump_fast_speed", "label": "快速充气 PWM", "type": "int", "min": 0, "max": 255, "step": 5, "unit": "/255", "group": "膝踝气动", "help": "未达压时的气泵驱动值"},
+    {"key": "pump_hold_speed", "label": "保持 PWM", "type": "int", "min": 0, "max": 255, "step": 5, "unit": "/255", "group": "膝踝气动", "help": "达压后的气泵驱动值，不能大于快速充气 PWM"},
+    {"key": "exhaust_stage_duration", "label": "每段泄气时长", "type": "float", "min": 0.5, "max": 10.0, "step": 0.5, "unit": "秒", "group": "膝踝气动", "help": "两段泄气各自持续的时间"}
+  ],
+  "config": {
+    "linux_left_insole_port": "/dev/serial/by-path/platform-xhci-hcd.1-usb-0:1.1:1.0-port0",
+    "linux_right_insole_port": "/dev/serial/by-path/platform-xhci-hcd.1-usb-0:1.2:1.0-port0",
+    "pump_channel": 3,
+    "knee_valve_channel": 2,
+    "ankle_valve_channel": 1,
+    "pressure_upper_kpa": 100.0,
+    "pressure_sensor_channels": [0, 1],
+    "extension_ankle_valve_on": false,
+    "extension_knee_valve_on": false,
+    "flexion_ankle_valve_on": true,
+    "flexion_knee_valve_on": true
+  }
+}
