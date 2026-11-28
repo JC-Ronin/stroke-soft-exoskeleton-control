@@ -407,41 +407,35 @@ def record_fields(pneumatic: PneumaticSnapshot) -> dict[str, object]:
 def build_panel(metric, config) -> None:
     from nicegui import ui
 
-    ui.label("膝关节 / 踝关节气动（双泵）").classes("subhead")
-    with ui.element("div").classes("metrics two"):
+    ui.label("膝 / 踝气动（双泵）").classes("subhead")
+    with ui.element("div").classes("metrics one"):
         metric("pneu_mode", "气动模式", extra_class="primary")
-        metric("pressure_limit", "降速阈值")
     for joint, name in (("ankle", "踝关节"), ("knee", "膝关节")):
         title = (f"{name} · M{getattr(config, f'{joint}_valve_channel')} 阀 / "
                  f"M{getattr(config, f'{joint}_pump_channel')} 泵 / "
                  f"AIN{getattr(config, f'{joint}_pressure_channel')}")
         ui.label(title).classes("subhead")
-        with ui.element("div").classes("metrics three"):
-            metric(f"{joint}_route", "当前连通气囊", extra_class="primary")
+        with ui.element("div").classes("metrics four"):
+            metric(f"{joint}_route", "连通气囊", extra_class="primary")
             metric(f"{joint}_sensor", "泵端气压", extra_class="primary")
-            metric(f"{joint}_state", "达压状态", extra_class="primary")
-            metric(f"{joint}_pump", "气泵驱动值")
-            for bag in JOINT_BAGS[joint]:
-                metric(f"{joint}_{bag}", BAG_LABELS[bag])
-    with ui.element("div").classes("metrics two"):
-        metric("pneu_trigger", "气路触发来源", extra_class="wide")
+            metric(f"{joint}_state", "达压状态")
+            metric(f"{joint}_pump", "气泵驱动")
 
 
 def update_panel(labels, pneumatic, fmt, ui_text, ui_error) -> None:
     if pneumatic is None:
-        for key in ["pneu_mode", "pressure_limit", "pneu_trigger", "pneu_error"]:
+        for key in ["pneu_mode", "pneu_error"]:
             labels[key].text = "--"
         for joint in JOINTS:
-            for key in ["route", "pump", "state", "sensor", *JOINT_BAGS[joint]]:
+            for key in ["route", "pump", "state", "sensor"]:
                 labels[f"{joint}_{key}"].text = "--"
         return
     labels["pneu_mode"].text = PNEUMATIC_LABELS.get(pneumatic.mode.value, pneumatic.mode.value)
-    labels["pressure_limit"].text = (
-        f"踝 {fmt(pneumatic.upper_kpa['ankle'], 0)} / 膝 {fmt(pneumatic.upper_kpa['knee'], 0)} kPa"
-    )
     for joint, state in pneumatic.joints.items():
         valve_value = 255 if state.valve_on else 0
-        labels[f"{joint}_route"].text = f"{BAG_LABELS[state.connected_bag]}（阀 {valve_value}）"
+        # “踝跖屈气囊” → “跖屈”：关节已由小标题标明。
+        bag = BAG_LABELS[state.connected_bag][1:-2] if state.connected_bag in BAG_LABELS else "--"
+        labels[f"{joint}_route"].text = f"{bag} · 阀{valve_value}"
         labels[f"{joint}_pump"].text = f"{state.pump_speed} / 255"
         if pneumatic.mode not in MODE_BAGS:
             labels[f"{joint}_state"].text = "未参与调速"
@@ -454,7 +448,4 @@ def update_panel(labels, pneumatic, fmt, ui_text, ui_error) -> None:
                 f"快速充气 {state.confirm_count}/{pneumatic.pressure_confirm_required}"
             )
         labels[f"{joint}_sensor"].text = fmt(state.pressure_kpa, 1, " kPa")
-        for bag, value in state.bag_pressures_kpa.items():
-            labels[f"{joint}_{bag}"].text = fmt(value, 1, " kPa")
-    labels["pneu_trigger"].text = ui_text(pneumatic.last_trigger)
-    labels["pneu_error"].text = ui_error(pneumatic.error) or "无气动错误"
+    labels["pneu_error"].text = ui_error(pneumatic.error) or "无"

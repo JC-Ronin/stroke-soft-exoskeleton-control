@@ -177,7 +177,7 @@ class WebRuntime:
             finally:
                 if app.recorder.is_recording():
                     paths = app.stop_recording_and_save()
-                    self.last_saved = f"{paths[2]} 帧 | {paths[0]}"
+                    self.last_saved = f"{paths[2]} 帧 · {getattr(paths[0], 'name', paths[0])}"
                 else:
                     self.bridge.end_without_recording("web_end_control")
             with self.lock:
@@ -285,9 +285,7 @@ body { background:var(--bg); color:var(--text); font-family:"Inter","PingFang SC
 .topbar { box-sizing:border-box; width:100%; align-items:center; justify-content:space-between; gap:14px; flex:0 0 auto;
   padding:10px 14px; border-radius:14px; background:linear-gradient(180deg, rgba(17,26,36,.92), rgba(13,21,30,.92));
   border:1px solid var(--line); box-shadow:0 10px 30px rgba(0,0,0,.25); }
-.brand { gap:2px; }
-.brand-title { font-size:19px; font-weight:800; letter-spacing:.5px; color:#f8fafc; line-height:1.1; }
-.brand-subtitle { color:var(--muted); font-size:12px; line-height:1.2; }
+.brand-title { font-size:19px; font-weight:800; letter-spacing:.5px; color:#f8fafc; line-height:1.1; white-space:nowrap; }
 .badge { display:inline-flex; align-items:center; gap:6px; padding:3px 10px; border-radius:999px; font-size:12px; font-weight:700;
   background:rgba(96,165,250,.12); color:#bfdbfe; border:1px solid rgba(96,165,250,.28); }
 .status-pill { padding:5px 12px; border-radius:999px; font-size:13px; font-weight:800; border:1px solid var(--line);
@@ -304,8 +302,8 @@ body { background:var(--bg); color:var(--text); font-family:"Inter","PingFang SC
 .comm { font-size:12px; padding:4px 10px; border-radius:8px; background:rgba(148,163,184,.08); border:1px solid var(--line); color:#cbd5e1; }
 .comm.ok { background:rgba(52,211,153,.10); border-color:rgba(52,211,153,.30); color:#a7f3d0; }
 .comm.off { color:var(--muted); }
-.hint { font-size:12px; color:var(--muted); }
-.params { font-size:12px; color:#cbd5e1; padding:4px 10px; border-radius:8px; background:rgba(96,165,250,.07); border:1px dashed rgba(96,165,250,.28); }
+.params { min-width:0; flex:1 1 0; font-size:12px; color:#cbd5e1; padding:4px 10px; border-radius:8px; background:rgba(96,165,250,.07);
+  border:1px dashed rgba(96,165,250,.28); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .grid-main { width:100%; min-height:0; display:grid; grid-template-columns:.86fr .86fr 1.02fr 1.42fr; gap:10px; align-items:stretch; flex:1 1 0; overflow:hidden; }
 .panel { box-sizing:border-box; width:100%; height:100%; min-width:0; min-height:0; display:flex; flex-direction:column; gap:0;
   background:linear-gradient(180deg, var(--panel), var(--panel-2)); border:1px solid var(--line); border-radius:14px;
@@ -316,22 +314,23 @@ body { background:var(--bg); color:var(--text); font-family:"Inter","PingFang SC
 .title-text { font-size:14px; font-weight:800; color:#f8fafc; white-space:nowrap; }
 .title-line { height:1px; flex:1; background:linear-gradient(90deg, color-mix(in srgb, var(--accent) 45%, transparent), transparent); }
 .panel-body { width:100%; min-height:0; display:grid; gap:8px; flex:1 1 0; }
-.insole-body { grid-template-rows:2fr 1.6fr 1fr .9fr; }
-.gait-body { grid-template-rows:1fr auto 2.2fr 1.4fr; }
-.actuator-body { display:flex; flex-direction:column; gap:6px; overflow-y:auto; padding-right:2px; }
-.actuator-body > * { flex:0 0 auto; }
-.actuator-body .metrics { gap:6px; }
-.actuator-body .metric { min-height:40px; height:auto; padding:5px 8px; }
-.actuator-body .metric.primary { min-height:44px; }
-.actuator-body .metric-key { font-size:11px; }
-.actuator-body .metric-value { font-size:14px; }
-.actuator-body .metric.primary .metric-value { font-size:17px; }
-.subhead { color:var(--accent); font-size:11.5px; font-weight:800; letter-spacing:.4px; margin-top:4px; }
+.insole-body { grid-template-rows:1.3fr 1fr 1.2fr; }
+.gait-body { grid-template-rows:1fr auto 3fr; }
+/* 执行器栏不滚动：各组指标按剩余高度等分，内容过长时省略而不是撑开。 */
+.actuator-body { display:flex; flex-direction:column; gap:6px; overflow:hidden; }
+.actuator-body > .subhead { flex:0 0 auto; }
+.actuator-body > .metrics { flex:1 1 0; gap:6px; }
+.actuator-body .metric { padding:5px 8px; }
+.actuator-body .metric.primary .metric-value { font-size:clamp(14px, 1.05vw, 20px); }
+.subhead { color:var(--accent); font-size:11.5px; font-weight:800; letter-spacing:.4px; margin-top:2px;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .metrics { display:grid; width:100%; min-height:0; gap:8px; }
+.metrics.one { grid-template-columns:minmax(0, 1fr); }
 .metrics.two { grid-template-columns:repeat(2, minmax(0, 1fr)); }
 .metrics.three { grid-template-columns:repeat(3, minmax(0, 1fr)); }
+.metrics.four { grid-template-columns:repeat(4, minmax(0, 1fr)); }
 .metric { box-sizing:border-box; min-width:0; min-height:0; height:100%; justify-content:center; gap:3px; padding:8px 10px;
-  border-radius:10px; background:rgba(255,255,255,.025); border:1px solid rgba(148,163,184,.10); }
+  border-radius:10px; background:rgba(255,255,255,.025); border:1px solid rgba(148,163,184,.10); overflow:hidden; }
 .metric.primary { background:rgba(255,255,255,.04); border-color:color-mix(in srgb, var(--accent) 28%, transparent); }
 .metric.primary .metric-value { font-size:clamp(17px, 1.3vw, 23px); }
 .metric.hero { align-items:center; text-align:center;
@@ -339,31 +338,31 @@ body { background:var(--bg); color:var(--text); font-family:"Inter","PingFang SC
   border-color:color-mix(in srgb, var(--accent) 40%, transparent); }
 .metric.hero .metric-value { color:var(--accent); font-size:clamp(19px, 1.55vw, 27px); }
 .metric.wide { grid-column:1 / -1; }
+.metric-key, .metric-value { max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .metric-key { color:var(--muted); font-size:clamp(11px, .72vw, 13px); line-height:1.15; }
-.metric-value { max-width:100%; color:#f8fafc; font-size:clamp(14px, .95vw, 18px); line-height:1.15; font-weight:800;
-  overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.metric-value { color:#f8fafc; font-size:clamp(14px, .95vw, 18px); line-height:1.15; font-weight:800;
+  font-variant-numeric:tabular-nums; }
 .chip-row { min-height:0; align-content:center; flex-wrap:wrap; gap:6px; }
 .phase-chip-stack { min-height:0; justify-content:center; gap:6px; }
 .phase-chip-row { width:100%; min-height:0; align-items:center; flex-wrap:wrap; gap:6px; }
 .phase-chip-row .chip { flex:0 0 auto; }
 .chip { border:1px solid rgba(148,163,184,.20); border-radius:999px; padding:5px 10px; font-size:clamp(10px, .62vw, 12px);
   line-height:1; font-weight:800; transition:all .2s ease; }
-.actuator-body::-webkit-scrollbar { width:6px; }
-.actuator-body::-webkit-scrollbar-thumb { background:rgba(148,163,184,.25); border-radius:3px; }
 @media (max-height:720px) {
   .page { padding-top:8px; padding-bottom:8px; gap:7px; }
   .topbar { padding:6px 10px; }
-  .brand-subtitle, .hint { display:none; }
   .panel-body, .metrics { gap:5px; }
   .q-card.panel { padding:8px !important; }
   .panel-title { margin-bottom:6px; }
   .metric { padding:5px 7px; }
 }
 @media (max-width:1450px) {
-  .brand-subtitle { display:none; }
   .control-btn { padding-inline:9px; font-size:11.5px; }
   .grid-main { gap:7px; }
   .q-card.panel { padding:9px !important; }
+  .actuator-body .metric { padding:4px 6px; }
+  .actuator-body .metric-key { font-size:10.5px; }
+  .actuator-body .metric-value, .actuator-body .metric.primary .metric-value { font-size:13px; }
 }
 """
 
@@ -397,11 +396,10 @@ def build_page(runtime: WebRuntime, config) -> None:
     bridge = runtime.bridge
     labels: dict = {}
     phase_chips: dict = {}
-    status_chips: dict = {}
 
     def metric(key: str, name: str, initial: str = "--", extra_class: str = "") -> None:
         with ui.column().classes(f"metric {extra_class}".strip()):
-            ui.label(name).classes("metric-key")
+            ui.label(name).classes("metric-key").props(f'title="{name}"')
             labels[key] = ui.label(initial).classes("metric-value")
 
     def card(title: str, accent: str):
@@ -424,15 +422,8 @@ def build_page(runtime: WebRuntime, config) -> None:
         with card(title, accent):
             with ui.element("div").classes("panel-body insole-body"):
                 with ui.element("div").classes("metrics two"):
-                    metric(f"{foot}_grf", "总压力（原始）", extra_class="primary")
-                    metric(f"{foot}_heel", "足跟压力", extra_class="primary")
-                    metric(f"{foot}_cop", "压力中心（纵向）", extra_class="primary")
-                    metric(f"{foot}_toe", "脚趾压力", extra_class="primary")
-                with ui.element("div").classes("metrics two"):
-                    metric(f"{foot}_fgrf", "总压力（滤波）")
-                    metric(f"{foot}_gthr", "自适应接触阈值")
-                    metric(f"{foot}_fheel", "足跟压力（滤波）")
-                    metric(f"{foot}_hthr", "自适应足跟阈值")
+                    metric(f"{foot}_grf", "总压力 / 接触阈值", extra_class="primary")
+                    metric(f"{foot}_heel", "足跟压力 / 阈值", extra_class="primary")
                 with ui.element("div").classes("metrics two"):
                     metric(f"{foot}_grf_state", "全足接触")
                     metric(f"{foot}_heel_state", "足跟接触")
@@ -444,9 +435,7 @@ def build_page(runtime: WebRuntime, config) -> None:
     with ui.column().classes("page"):
         with ui.row().classes("topbar"):
             with ui.row().classes("items-center gap-4"):
-                with ui.column().classes("brand"):
-                    ui.label("全下肢辅助控制台").classes("brand-title")
-                    ui.label(f"树莓派 5 · {variant.SUBTITLE}").classes("brand-subtitle")
+                ui.label("全下肢辅助控制台").classes("brand-title")
                 ui.label(config.profile_title).classes("badge")
                 status_pill = ui.label("待机").classes("status-pill")
             with ui.row().classes("button-row"):
@@ -462,8 +451,10 @@ def build_page(runtime: WebRuntime, config) -> None:
         with ui.row().classes("infobar"):
             for key in ("left", "right", "motor", "imu"):
                 labels["comm_" + key] = ui.label("未检查").classes("comm off")
-            ui.label("检查只发送零力矩命令，不启动气泵；双鞋垫和电机须持续有新数据。").classes("hint")
-            ui.label(_describe_overrides(config)).classes("params")
+            labels["saved"] = ui.label("").classes("comm ok")
+            labels["saved"].set_visibility(False)
+            params = _describe_overrides(config)
+            ui.label(params).classes("params").props(f'title="{params}"')
 
         with ui.element("div").classes("grid-main"):
             insole_card("left", "左脚鞋垫", "#34d399")
@@ -479,44 +470,27 @@ def build_page(runtime: WebRuntime, config) -> None:
                                     phase_chips[phase] = ui.label(PHASE_LABELS[phase]).classes("chip")
                     with ui.element("div").classes("metrics two"):
                         metric("assist_side", "辅助侧")
-                        metric("nonassist_side", "非辅助侧")
                         metric("expected_hs", "下一着地侧")
-                        metric("recoveries", "重新同步次数")
                         metric("ready", "历史学习")
                         metric("standing", "是否站立")
-                        metric("transition_source", "最近转换来源", extra_class="wide")
-                        metric("record", "数据记录", extra_class="wide")
-                    with ui.element("div").classes("metrics three"):
                         metric("ext_half", "伸展半步均时")
                         metric("flx_half", "屈曲半步均时")
-                        metric("ext_rise", "伸展增力均时")
-                        metric("ext_fall", "伸展减力均时")
-                        metric("flx_rise", "屈曲增力均时")
-                        metric("flx_fall", "屈曲减力均时")
+                        metric("recoveries", "重新同步次数")
+                        metric("record", "数据记录")
 
             with card("执行器 · 髋膝踝", "#fbbf24"):
                 with ui.element("div").classes("panel-body actuator-body"):
-                    with ui.row().classes("chip-row"):
-                        status_chips["running"] = ui.label("运行").classes("chip")
-                        status_chips["busy"] = ui.label("处理中").classes("chip")
-                        status_chips["error"] = ui.label("故障").classes("chip")
                     ui.label("髋关节电机").classes("subhead")
-                    with ui.element("div").classes("metrics two"):
+                    with ui.element("div").classes("metrics four"):
                         metric("target_torque", "目标力矩", extra_class="primary")
                         metric("motor_torque", "反馈力矩", extra_class="primary")
-                        metric("status", "控制状态")
-                        metric("motor_id", "电机编号")
-                        metric("motor_pos", "关节位置")
-                        metric("motor_speed", "转速")
-                    variant.build_panel(metric, config)
-                    with ui.element("div").classes("metrics three"):
-                        metric("motor_mode", "电机模式")
-                        metric("motor_err", "电机错误码")
                         metric("motor_temp", "电机温度")
+                        metric("motor_err", "电机错误码")
+                    variant.build_panel(metric, config)
+                    ui.label("故障").classes("subhead")
                     with ui.element("div").classes("metrics two"):
-                        metric("saved", "最近保存的数据", extra_class="wide")
-                        metric("pneu_error", "气动错误", "无气动错误")
-                        metric("error", "系统错误", "无系统错误")
+                        metric("pneu_error", "气动错误", "无")
+                        metric("error", "系统错误", "无")
 
     def update_ui() -> None:
         updates, control, feedback, torque, pneumatic, status, error, last_saved, busy, running = runtime.snapshot()
@@ -525,57 +499,46 @@ def build_page(runtime: WebRuntime, config) -> None:
             item = comm[key]
             label = labels["comm_" + key]
             if item.get("disabled"):
-                label.text = f"{name}：调试模式已禁用"
+                label.text = f"{name} 已禁用"
                 label.classes(replace="comm off")
                 continue
-            age = f"{item['age']:.1f} 秒" if item["age"] is not None else "--"
-            label.text = (f"{name}：{'通信正常' if item['ready'] else '未就绪'} · {age}"
-                          + (f" · {item['error']}" if item.get("error") else ""))
+            age = f" {item['age']:.1f}s" if item["age"] is not None else ""
+            label.text = f"{name} {'正常' if item['ready'] else '未就绪'}{age}"
+            label.props(f'title="{(item.get("error") or "").replace(chr(34), chr(39))}"')
             label.classes(replace="comm ok" if item["ready"] else "comm")
         imu_label = labels["comm_imu"]
         if bridge.linked:
             imu_ready = bridge.imu_ready()
-            imu_label.text = "IMU：电脑在线且七台就绪" if imu_ready else "IMU：等待电脑在线 / 七台就绪"
+            imu_label.text = "IMU 七台就绪" if imu_ready else "IMU 等待电脑 / 七台就绪"
             imu_label.classes(replace="comm ok" if imu_ready else "comm")
         else:
-            imu_label.text = "IMU：本次未启用"
+            imu_label.text = "IMU 未启用"
             imu_label.classes(replace="comm off")
         start_button.set_enabled(runtime.can_start())
         check_button.set_enabled(not busy and not running and not bridge.state.get("ended"))
 
         status_pill.text = ui_text(status)
         status_pill.classes(replace=f"status-pill {STATUS_TONES.get(status, '')}".strip())
-        labels["status"].text = ui_text(status)
-        labels["error"].text = ui_error(error) or "无系统错误"
-        labels["saved"].text = last_saved or "--"
-        set_chip(status_chips["running"], running, "#34d399")
-        set_chip(status_chips["busy"], busy, "#fbbf24")
-        set_chip(status_chips["error"], bool(error), "#f87171")
+        labels["error"].text = ui_error(error) or "无"
+        labels["saved"].text = f"已保存 {last_saved}"
+        labels["saved"].set_visibility(bool(last_saved))
 
         if control is None:
-            for key in ["assist_side", "nonassist_side", "phase", "ready", "standing", "expected_hs",
-                        "recoveries", "transition_source", "ext_half", "flx_half", "ext_rise",
-                        "ext_fall", "flx_rise", "flx_fall"]:
+            for key in ["assist_side", "phase", "ready", "standing", "expected_hs",
+                        "recoveries", "ext_half", "flx_half"]:
                 labels[key].text = "--"
             for phase, chip in phase_chips.items():
                 set_chip(chip, False, PHASE_COLORS[phase])
         else:
             phase_value = control.phase.value
             labels["assist_side"].text = ui_text(control.assist_side)
-            labels["nonassist_side"].text = ui_text(control.nonassist_side)
             labels["phase"].text = PHASE_LABELS.get(phase_value, phase_value)
             labels["ready"].text = "已就绪" if control.assist_ready else "学习中"
             labels["standing"].text = "是" if control.standing else "否"
             labels["expected_hs"].text = ui_text(control.expected_hs_side)
             labels["recoveries"].text = str(control.recovery_count)
-            labels["transition_source"].text = ui_text(control.last_transition_source)
-            avg_map = {
-                "ext_half": "extension_half", "flx_half": "flexion_half",
-                "ext_rise": "extension_rise", "ext_fall": "extension_fall",
-                "flx_rise": "flexion_rise", "flx_fall": "flexion_fall",
-            }
-            for ui_key, phase_key in avg_map.items():
-                labels[ui_key].text = fmt(control.phase_averages.get(phase_key), 3, " 秒")
+            labels["ext_half"].text = fmt(control.phase_averages.get("extension_half"), 3, " 秒")
+            labels["flx_half"].text = fmt(control.phase_averages.get("flexion_half"), 3, " 秒")
             for phase, chip in phase_chips.items():
                 set_chip(chip, phase == phase_value, PHASE_COLORS[phase])
 
@@ -583,18 +546,15 @@ def build_page(runtime: WebRuntime, config) -> None:
             update = updates.get(foot) if updates else None
             prefix = f"{foot}_"
             if update is None:
-                for key in ["grf", "fgrf", "gthr", "cop", "toe", "heel", "fheel", "hthr",
-                            "grf_state", "heel_state", "event"]:
+                for key in ["grf", "heel", "grf_state", "heel_state", "event"]:
                     labels[prefix + key].text = "--"
                 continue
-            labels[prefix + "grf"].text = fmt(update.grf, 1)
-            labels[prefix + "fgrf"].text = fmt(update.filtered_grf, 1)
-            labels[prefix + "gthr"].text = fmt(update.effective_grf_threshold, 1)
-            labels[prefix + "cop"].text = fmt(update.cop_y, 2)
-            labels[prefix + "toe"].text = fmt(update.toe_sum, 1)
-            labels[prefix + "heel"].text = fmt(update.heel_sum, 1)
-            labels[prefix + "fheel"].text = fmt(update.filtered_heel_sum, 1)
-            labels[prefix + "hthr"].text = fmt(update.effective_heel_threshold, 1)
+            labels[prefix + "grf"].text = (
+                f"{fmt(update.filtered_grf, 0)} / {fmt(update.effective_grf_threshold, 0)}"
+            )
+            labels[prefix + "heel"].text = (
+                f"{fmt(update.filtered_heel_sum, 0)} / {fmt(update.effective_heel_threshold, 0)}"
+            )
             labels[prefix + "grf_state"].text = "着地" if update.grf_active else "离地"
             labels[prefix + "heel_state"].text = "接触" if update.heel_active else "离开"
             if update.events:
@@ -606,15 +566,10 @@ def build_page(runtime: WebRuntime, config) -> None:
 
         labels["target_torque"].text = fmt(torque, 3, " Nm")
         if feedback is None:
-            for key in ["motor_torque", "motor_id", "motor_mode", "motor_speed", "motor_pos",
-                        "motor_temp", "motor_err"]:
+            for key in ["motor_torque", "motor_temp", "motor_err"]:
                 labels[key].text = "--"
         else:
             labels["motor_torque"].text = fmt(feedback.torque, 3, " Nm")
-            labels["motor_id"].text = str(feedback.motor_id)
-            labels["motor_mode"].text = str(feedback.mode)
-            labels["motor_speed"].text = fmt(feedback.speed, 2, " rad/s")
-            labels["motor_pos"].text = fmt(feedback.position, 3, " rad")
             labels["motor_temp"].text = fmt(feedback.temperature, 0, " °C")
             labels["motor_err"].text = str(feedback.error_code)
 
@@ -622,7 +577,7 @@ def build_page(runtime: WebRuntime, config) -> None:
 
         app = runtime.app
         if app is not None and app.recorder.is_recording():
-            labels["record"].text = f"记录中 {app.recorder.elapsed_seconds():.1f} 秒 / {app.recorder.row_count()} 帧"
+            labels["record"].text = f"{app.recorder.elapsed_seconds():.0f} 秒 · {app.recorder.row_count()} 帧"
         else:
             labels["record"].text = "未记录"
 

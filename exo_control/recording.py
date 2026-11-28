@@ -124,6 +124,41 @@ class SessionBridge:
                         save_status='no_data')
 
 
+class MatrixFile:
+    """把全部鞋垫矩阵追加写入单个 .npy 文件，第 i 帧对应 CSV 第 i 行数据（frame_seq = i）。
+
+    文件头预留固定长度，每次落盘都改写其中的帧数，断电后已落盘部分仍可直接 np.load。"""
+    HEADER = 128
+
+    def __init__(self, path):
+        self.path = path
+        self.f = path.open('xb')
+        self.f.write(b' ' * self.HEADER)
+        self.shape, self.dtype, self.count = None, np.dtype(np.uint16), 0
+
+    def append(self, matrices):
+        block = np.stack(matrices)
+        if self.shape is None:
+            self.shape, self.dtype = block.shape[1:], block.dtype
+        elif block.shape[1:] != self.shape:
+            raise ValueError(f'鞋垫矩阵尺寸由 {self.shape} 变为 {block.shape[1:]}')
+        self.f.write(np.ascontiguousarray(block, dtype=self.dtype).tobytes())
+        self.count += len(block)
+
+    def sync(self):
+        header = repr({'descr': np.lib.format.dtype_to_descr(self.dtype), 'fortran_order': False,
+                       'shape': (self.count, *(self.shape or ()))})
+        self.f.seek(0)
+        self.f.write(b'\x93NUMPY\x01\x00' + (self.HEADER - 10).to_bytes(2, 'little')
+                     + header.ljust(self.HEADER - 11).encode('latin1') + b'\n')
+        self.f.seek(0, os.SEEK_END)
+        self.f.flush()
+        os.fsync(self.f.fileno())
+
+    def close(self):
+        self.f.close()
+
+
 class SessionRecorder:
     def __init__(self, record_dir, bridge):
         self.bridge = bridge
@@ -153,7 +188,7 @@ class SessionRecorder:
                 prefix = self.bridge.session['session_id'] + f'_part{self.part:03d}'
             self.prefix = prefix
             self.csv_path = self.bridge.directory / (prefix + '_control.csv')
-            self.matrix_path = self.bridge.directory / (prefix + '_insole_matrices.index.json')
+            self.matrix_path = self.bridge.directory / (prefix + '_insole_matrices.npy')
             self.queue = queue.Queue(maxsize=8192)
             self.stopping = threading.Event()
             self.count = self.saved_count = 0
@@ -193,27 +228,21 @@ class SessionRecorder:
             self.error = '状态文件写入失败：' + str(exc)
 
     def _writer(self):
-        chunks, batch = [], []
-        f = None
+        # 每次记录只产生两个数据文件：逐帧 CSV + 单个矩阵 .npy；时间戳、足别等都在 CSV 中，按行号对应。
+        batch = []
+        f = matrices = None
         try:
             f = self.csv_path.open('x', newline='', encoding='utf-8-sig')
+            matrices = MatrixFile(self.matrix_path)
             writer = None
             last_flush = time.monotonic()
             def flush_batch():
-                if not batch:
-                    return
-                name = self.prefix + f'_insole_matrices_{len(chunks):05d}.npz'
-                np.savez_compressed(self.bridge.directory / name,
-                                    matrices=np.stack([v[1] for v in batch]),
-                                    times=np.array([v[0]['timestamp'] for v in batch]),
-                                    epoch_ns=np.array([v[0]['epoch_ns'] for v in batch], dtype=np.int64),
-                                    timestamp_shanghai=np.array([v[0]['timestamp_shanghai'] for v in batch]),
-                                    source_epoch_ns=np.array([v[0]['source_epoch_ns'] for v in batch], dtype=np.int64),
-                                    feet=np.array([v[2] for v in batch]),
-                                    frame_seq=np.array([v[0]['frame_seq'] for v in batch]))
-                chunks.append({'file': name, 'frames': len(batch)})
-                batch.clear()
-                atomic_json(self.matrix_path, {'session_id': self.bridge.session['session_id'], 'chunks': chunks})
+                if batch:
+                    matrices.append([v[1] for v in batch])
+                    batch.clear()
+                f.flush()
+                os.fsync(f.fileno())
+                matrices.sync()
             while not self.stopping.is_set() or not self.queue.empty():
                 try:
                     item = self.queue.get(timeout=.2)
@@ -227,23 +256,20 @@ class SessionRecorder:
                     pass
                 if len(batch) >= 256 or time.monotonic() - last_flush >= 1:
                     flush_batch()
-                    f.flush()
-                    os.fsync(f.fileno())
                     last_flush = time.monotonic()
             flush_batch()
-            f.flush()
-            os.fsync(f.fileno())
         except Exception as exc:
             with self.lock:
                 self.error = '数据保存失败：' + str(exc)
                 self._mark_stop('writer_error')
         finally:
-            if f:
-                f.close()
+            for handle in (f, matrices):
+                if handle:
+                    handle.close()
             try:
                 self.bridge.update(save_status='failed' if self.error else 'completed',
                                    saved_frames=self.saved_count, error=self.error,
-                                   csv_file=str(self.csv_path), matrix_index=str(self.matrix_path))
+                                   csv_file=str(self.csv_path), matrix_file=str(self.matrix_path))
             except OSError:
                 pass
 

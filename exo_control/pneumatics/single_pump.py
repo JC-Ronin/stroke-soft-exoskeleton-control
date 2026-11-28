@@ -362,29 +362,24 @@ def record_fields(pneumatic: PneumaticSnapshot) -> dict[str, object]:
 def build_panel(metric, config) -> None:
     from nicegui import ui
 
-    ui.label(f"膝关节 / 踝关节气动（单泵 · M{config.pump_channel} 泵）").classes("subhead")
+    ui.label(f"膝 / 踝气动（单泵 · M{config.pump_channel} 泵）").classes("subhead")
     with ui.element("div").classes("metrics three"):
         metric("pneu_mode", "气动模式", extra_class="primary")
-        metric("pump_speed", "气泵驱动值", extra_class="primary")
         metric("pressure_stable", "达压状态", extra_class="primary")
-        metric("knee_route", f"膝关节气路（M{config.knee_valve_channel}）")
-        metric("ankle_route", f"踝关节气路（M{config.ankle_valve_channel}）")
-        metric("pressure_confirm", "连续达压次数")
-    with ui.element("div").classes("metrics two"):
-        metric("pressure_ain0", "气压传感器 AIN0", extra_class="primary")
-        metric("pressure_ain1", "气压传感器 AIN1", extra_class="primary")
-    with ui.element("div").classes("metrics two"):
-        metric("active_pressures", "参与调速的气压")
-        metric("pressure_limit", "降速阈值")
-        metric("pneu_trigger", "气路触发来源", extra_class="wide")
+        metric("pump_speed", "气泵驱动")
+    ui.label("气路与气压").classes("subhead")
+    with ui.element("div").classes("metrics four"):
+        metric("knee_route", f"膝气路（M{config.knee_valve_channel}）", extra_class="primary")
+        metric("ankle_route", f"踝气路（M{config.ankle_valve_channel}）", extra_class="primary")
+        metric("pressure_ain0", "气压 AIN0", extra_class="primary")
+        metric("pressure_ain1", "气压 AIN1", extra_class="primary")
 
 
 def update_panel(labels, pneumatic, fmt, ui_text, ui_error) -> None:
     if pneumatic is None:
         for key in [
             "pneu_mode", "pump_speed", "knee_route", "ankle_route", "pressure_ain0",
-            "pressure_ain1", "active_pressures", "pressure_limit", "pressure_confirm",
-            "pressure_stable", "pneu_trigger", "pneu_error",
+            "pressure_ain1", "pressure_stable", "pneu_error",
         ]:
             labels[key].text = "--"
         return
@@ -394,17 +389,11 @@ def update_panel(labels, pneumatic, fmt, ui_text, ui_error) -> None:
     labels["ankle_route"].text = "屈曲（通电）" if pneumatic.ankle_valve_on else "伸展（断电）"
     labels["pressure_ain0"].text = fmt(pneumatic.pressures_kpa[0], 1, " kPa")
     labels["pressure_ain1"].text = fmt(pneumatic.pressures_kpa[1], 1, " kPa")
-    active_values = [pneumatic.pressures_kpa[index] for index in pneumatic.active_pressure_channels]
-    labels["active_pressures"].text = " / ".join(fmt(value, 1) for value in active_values) + " kPa"
-    labels["pressure_limit"].text = fmt(pneumatic.pressure_threshold_kpa, 1, " kPa")
-    labels["pressure_confirm"].text = (
-        f"{pneumatic.pressure_confirm_count} / {pneumatic.pressure_confirm_required}"
-    )
     if pneumatic.mode in {PneumaticMode.EXTENSION, PneumaticMode.FLEXION}:
         labels["pressure_stable"].text = (
-            "达压·低速保持" if pneumatic.pressure_stable else "未达压·快速充气"
+            "达压·低速保持" if pneumatic.pressure_stable else
+            f"快速充气 {pneumatic.pressure_confirm_count}/{pneumatic.pressure_confirm_required}"
         )
     else:
         labels["pressure_stable"].text = "未参与调速"
-    labels["pneu_trigger"].text = ui_text(pneumatic.last_trigger)
-    labels["pneu_error"].text = ui_error(pneumatic.error) or "无气动错误"
+    labels["pneu_error"].text = ui_error(pneumatic.error) or "无"
