@@ -1,0 +1,31 @@
+{
+  "profile": {
+    "id": "only_gait",
+    "title": "仅步态采集（不助力）",
+    "description": "只记录左右鞋垫与七台 IMU，用于步态分析；髋电机与膝踝气泵、气阀完全不启用。",
+    "default": false,
+    "order": 3,
+    "pneumatic_variant": "dual_pump",
+    "session_mode": "only-gait",
+    "web_port": 8080,
+    "hardware_warning": ""
+  },
+  "tunables": [],
+  "config": {
+    "linux_left_insole_port": "/dev/serial/by-path/platform-xhci-hcd.1-usb-0:1.4:1.0-port0",
+    "linux_right_insole_port": "/dev/serial/by-path/platform-xhci-hcd.1-usb-0:1.3:1.0-port0",
+    "hip_motor_enabled": false,
+    "pneumatic_enabled": false,
+    "ankle_valve_channel": 1,
+    "knee_valve_channel": 2,
+    "ankle_pump_channel": 3,
+    "knee_pump_channel": 4,
+    "ankle_valve_on_bag": "dorsiflexion",
+    "knee_valve_on_bag": "flexion",
+    "ankle_pressure_channel": 0,
+    "knee_pressure_channel": 1,
+    "ankle_pressure_upper_kpa": 100.0,
+    "knee_pressure_upper_kpa": 100.0,
+    "pressure_settle_seconds": 0.5
+  }
+}

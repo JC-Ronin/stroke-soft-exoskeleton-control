@@ -2,6 +2,7 @@
 
 页面按客户端各自构建（每个浏览器标签页有独立的标签与定时器），控制状态只在 WebRuntime 中保存一份。
 气动方案相关的面板由 pneumatics.<variant>.build_panel / update_panel 提供。
+仅步态采集方案（session_mode = only-gait）使用独立布局：只有左右鞋垫与七台 IMU 实时姿态，不显示任何执行器。
 """
 
 from __future__ import annotations
@@ -413,6 +414,18 @@ body { background:var(--bg); color:var(--text); font-family:"Inter","PingFang SC
   .actuator-body .metric-key { font-size:10.5px; }
   .actuator-body .metric-value, .actuator-body .metric.primary .metric-value { font-size:13px; }
 }
+/* 仅步态采集：左右鞋垫 + 七台 IMU，不显示任何执行器。 */
+.grid-main.gait-only { grid-template-columns:.86fr .86fr 2.3fr; }
+.imu-body { grid-template-rows:1fr auto; }
+.imu-table { display:grid; grid-template-columns:1.2fr 1fr .8fr .8fr 1fr 1fr 1fr; grid-auto-rows:minmax(0, 1fr);
+  min-height:0; gap:4px; font-variant-numeric:tabular-nums; }
+.imu-table > .cell { min-width:0; display:flex; align-items:center; padding:2px 8px; border-radius:8px; overflow:hidden;
+  white-space:nowrap; text-overflow:ellipsis; font-size:clamp(12px, .9vw, 17px); font-weight:700; color:#f8fafc;
+  background:rgba(255,255,255,.025); border:1px solid rgba(148,163,184,.10); }
+.imu-table > .cell.head { color:var(--muted); font-size:clamp(11px, .72vw, 13px); font-weight:700; background:none; border:none; }
+.imu-table > .cell.ok { color:var(--ok); }
+.imu-table > .cell.warn { color:var(--warn); }
+.imu-table > .cell.bad { color:var(--bad); }
 """
 
 
@@ -443,8 +456,11 @@ def build_page(runtime: WebRuntime, config) -> None:
 
     variant = get_variant(config.pneumatic_variant)
     bridge = runtime.bridge
+    # 仅步态采集方案：只显示左右鞋垫与七台 IMU，不构建任何电机、气泵、气阀相关按钮与面板。
+    only_gait = getattr(config, "session_mode", "") == "only-gait" or bridge.mode == "only-gait"
     labels: dict = {}
     phase_chips: dict = {}
+    imu_cells: list = []
 
     def metric(key: str, name: str, initial: str = "--", extra_class: str = "") -> None:
         with ui.column().classes(f"metric {extra_class}".strip()):
@@ -484,12 +500,12 @@ def build_page(runtime: WebRuntime, config) -> None:
     with ui.column().classes("page"):
         with ui.row().classes("topbar"):
             with ui.row().classes("items-center gap-4"):
-                ui.label("全下肢辅助控制台").classes("brand-title")
+                ui.label("全下肢步态采集台" if only_gait else "全下肢辅助控制台").classes("brand-title")
                 ui.label(config.profile_title).classes("badge")
-                ui.label(MODE_TEXT.get(bridge.mode, bridge.mode)).classes("badge")
+                if not only_gait:
+                    ui.label(MODE_TEXT.get(bridge.mode, bridge.mode)).classes("badge")
                 status_pill = ui.label("待机").classes("status-pill")
             with ui.row().classes("button-row"):
-                only_gait = bridge.mode == "only-gait"
                 check_button = ui.button("检查鞋垫通信" if only_gait else "检查通信（零力矩）",
                                          on_click=runtime.check_communications,
                                          color="blue").classes("control-btn")
@@ -503,7 +519,7 @@ def build_page(runtime: WebRuntime, config) -> None:
                           color="negative").classes("control-btn")
 
         with ui.row().classes("infobar"):
-            for key in ("left", "right", "motor", "imu"):
+            for key in (("left", "right", "imu") if only_gait else ("left", "right", "motor", "imu")):
                 labels["comm_" + key] = ui.label("未检查").classes("comm off")
             standing_button = standing_threshold = None
             if runtime.needs_standing:
@@ -519,49 +535,94 @@ def build_page(runtime: WebRuntime, config) -> None:
                     labels["standing_result"] = ui.label("开始前必须完成").classes("comm")
             labels["saved"] = ui.label("").classes("comm ok")
             labels["saved"].set_visibility(False)
-            params = _describe_overrides(config)
-            ui.label(params).classes("params").props(f'title="{params}"')
+            if not only_gait:
+                params = _describe_overrides(config)
+                ui.label(params).classes("params").props(f'title="{params}"')
 
-        with ui.element("div").classes("grid-main"):
-            insole_card("left", "左脚鞋垫", "#34d399")
-            insole_card("right", "右脚鞋垫", "#60a5fa")
+        if only_gait:
+            with ui.element("div").classes("grid-main gait-only"):
+                insole_card("left", "左脚鞋垫", "#34d399")
+                insole_card("right", "右脚鞋垫", "#60a5fa")
+                with card("七台 IMU · 实时姿态", "#2dd4bf"):
+                    with ui.element("div").classes("panel-body imu-body"):
+                        with ui.element("div").classes("imu-table"):
+                            for head in ("部位", "状态", "频率", "电量", "Roll °", "Pitch °", "Yaw °"):
+                                ui.label(head).classes("cell head")
+                            for _ in range(7):
+                                imu_cells.append([ui.label("--").classes("cell") for _ in range(7)])
+                        with ui.element("div").classes("metrics three"):
+                            metric("record", "鞋垫数据记录")
+                            metric("imu_record", "IMU 数据记录")
+                            metric("error", "系统错误", "无")
+        else:
+            with ui.element("div").classes("grid-main"):
+                insole_card("left", "左脚鞋垫", "#34d399")
+                insole_card("right", "右脚鞋垫", "#60a5fa")
 
-            with card("步态 · 自适应着地检测", "#a78bfa"):
-                with ui.element("div").classes("panel-body gait-body"):
-                    metric("phase", "当前阶段", extra_class="hero")
-                    with ui.column().classes("phase-chip-stack"):
-                        for group in (IDLE_PHASES, ASSIST_PHASES):
-                            with ui.row().classes("phase-chip-row"):
-                                for phase in group:
-                                    phase_chips[phase] = ui.label(PHASE_LABELS[phase]).classes("chip")
-                    with ui.element("div").classes("metrics two"):
-                        metric("assist_side", "辅助侧")
-                        metric("expected_hs", "下一着地侧")
-                        metric("ready", "历史学习")
-                        metric("standing", "是否站立")
-                        metric("ext_half", "伸展半步均时")
-                        metric("flx_half", "屈曲半步均时")
-                        metric("recoveries", "重新同步次数")
-                        metric("record", "数据记录")
+                with card("步态 · 自适应着地检测", "#a78bfa"):
+                    with ui.element("div").classes("panel-body gait-body"):
+                        metric("phase", "当前阶段", extra_class="hero")
+                        with ui.column().classes("phase-chip-stack"):
+                            for group in (IDLE_PHASES, ASSIST_PHASES):
+                                with ui.row().classes("phase-chip-row"):
+                                    for phase in group:
+                                        phase_chips[phase] = ui.label(PHASE_LABELS[phase]).classes("chip")
+                        with ui.element("div").classes("metrics two"):
+                            metric("assist_side", "辅助侧")
+                            metric("expected_hs", "下一着地侧")
+                            metric("ready", "历史学习")
+                            metric("standing", "是否站立")
+                            metric("ext_half", "伸展半步均时")
+                            metric("flx_half", "屈曲半步均时")
+                            metric("recoveries", "重新同步次数")
+                            metric("record", "数据记录")
 
-            with card("执行器 · 髋膝踝", "#fbbf24"):
-                with ui.element("div").classes("panel-body actuator-body"):
-                    ui.label("髋关节电机").classes("subhead")
-                    with ui.element("div").classes("metrics four"):
-                        metric("target_torque", "目标力矩", extra_class="primary")
-                        metric("motor_torque", "反馈力矩", extra_class="primary")
-                        metric("motor_temp", "电机温度")
-                        metric("motor_err", "电机错误码")
-                    variant.build_panel(metric, config)
-                    ui.label("故障").classes("subhead")
-                    with ui.element("div").classes("metrics two"):
-                        metric("pneu_error", "气动错误", "无")
-                        metric("error", "系统错误", "无")
+                with card("执行器 · 髋膝踝", "#fbbf24"):
+                    with ui.element("div").classes("panel-body actuator-body"):
+                        ui.label("髋关节电机").classes("subhead")
+                        with ui.element("div").classes("metrics four"):
+                            metric("target_torque", "目标力矩", extra_class="primary")
+                            metric("motor_torque", "反馈力矩", extra_class="primary")
+                            metric("motor_temp", "电机温度")
+                            metric("motor_err", "电机错误码")
+                        variant.build_panel(metric, config)
+                        ui.label("故障").classes("subhead")
+                        with ui.element("div").classes("metrics two"):
+                            metric("pneu_error", "气动错误", "无")
+                            metric("error", "系统错误", "无")
+
+    def update_imu_table(imu_status) -> None:
+        segments = (imu_status or {}).get("segments", [])
+        for index, cells in enumerate(imu_cells):
+            item = segments[index] if index < len(segments) else {}
+            angles = item.get("angles") or [None, None, None]
+            rate, battery = item.get("rate_hz"), item.get("battery_pct")
+            if item.get("ready"):
+                state, tone = "就绪", "ok"
+            elif item.get("connected"):
+                state, tone = "频率低", "warn"
+            else:
+                state, tone = ("离线" if item else "--"), ("bad" if item else "")
+            low = battery is not None and battery < 20
+            values = [(item.get("label") or "--", ""), (state, tone), (fmt(rate, 0, " Hz"), tone),
+                      ("--" if battery is None else f"{battery}%" + (" 请充电" if low else ""), "bad" if low else ""),
+                      (fmt(angles[0], 1), ""), (fmt(angles[1], 1), ""), (fmt(angles[2], 1), "")]
+            for cell, (text, cell_tone) in zip(cells, values):
+                cell.text = text
+                cell.classes(replace=f"cell {cell_tone}".strip())
+        recording = (imu_status or {}).get("recording") or {}
+        if recording.get("active"):
+            labels["imu_record"].text = f"{recording.get('seconds', 0):.0f} 秒 · {recording.get('rows', 0)} 行"
+        elif recording.get("rows"):
+            labels["imu_record"].text = f"已保存 {recording['rows']} 行"
+        else:
+            labels["imu_record"].text = "未记录"
 
     def update_ui() -> None:
         updates, control, feedback, torque, pneumatic, status, error, last_saved, busy, running = runtime.snapshot()
         comm = runtime.communication_status()
-        for key, name in (("left", "左鞋垫"), ("right", "右鞋垫"), ("motor", "髋电机")):
+        for key, name in ((("left", "左鞋垫"), ("right", "右鞋垫")) if only_gait else
+                          (("left", "左鞋垫"), ("right", "右鞋垫"), ("motor", "髋电机"))):
             item = comm[key]
             label = labels["comm_" + key]
             if item.get("disabled"):
@@ -579,8 +640,11 @@ def build_page(runtime: WebRuntime, config) -> None:
             imu_label.text = f"IMU {ready}/{total} 就绪" if imu_status else "IMU 汇集服务未运行"
             imu_label.classes(replace="comm ok" if imu_status and ready >= total else "comm")
         else:
+            imu_status = None
             imu_label.text = "IMU 未启用"
             imu_label.classes(replace="comm off")
+        if only_gait:
+            update_imu_table(imu_status)
         if standing_button is not None:
             standing_button.set_enabled(not runtime.standing_busy and not busy and not running
                                         and not bridge.state.get("ended"))
@@ -597,13 +661,15 @@ def build_page(runtime: WebRuntime, config) -> None:
         start_button.set_enabled(runtime.can_start())
         check_button.set_enabled(not busy and not running and not bridge.state.get("ended"))
 
-        status_pill.text = ui_text(status)
+        status_pill.text = "正在检查鞋垫通信" if only_gait and status == "Checking" else ui_text(status)
         status_pill.classes(replace=f"status-pill {STATUS_TONES.get(status, '')}".strip())
         labels["error"].text = ui_error(error) or "无"
         labels["saved"].text = f"已保存 {last_saved}"
         labels["saved"].set_visibility(bool(last_saved))
 
-        if control is None:
+        if only_gait:
+            pass  # 仅步态采集不显示助力阶段
+        elif control is None:
             for key in ["assist_side", "phase", "ready", "standing", "expected_hs",
                         "recoveries", "ext_half", "flx_half"]:
                 labels[key].text = "--"
@@ -644,16 +710,16 @@ def build_page(runtime: WebRuntime, config) -> None:
             else:
                 labels[prefix + "event"].text = f"着地于 {max(time.time() - update.last_hs_time, 0.0):.1f} 秒前"
 
-        labels["target_torque"].text = fmt(torque, 3, " Nm")
-        if feedback is None:
-            for key in ["motor_torque", "motor_temp", "motor_err"]:
-                labels[key].text = "--"
-        else:
-            labels["motor_torque"].text = fmt(feedback.torque, 3, " Nm")
-            labels["motor_temp"].text = fmt(feedback.temperature, 0, " °C")
-            labels["motor_err"].text = str(feedback.error_code)
-
-        variant.update_panel(labels, pneumatic, fmt, ui_text, ui_error)
+        if not only_gait:
+            labels["target_torque"].text = fmt(torque, 3, " Nm")
+            if feedback is None:
+                for key in ["motor_torque", "motor_temp", "motor_err"]:
+                    labels[key].text = "--"
+            else:
+                labels["motor_torque"].text = fmt(feedback.torque, 3, " Nm")
+                labels["motor_temp"].text = fmt(feedback.temperature, 0, " °C")
+                labels["motor_err"].text = str(feedback.error_code)
+            variant.update_panel(labels, pneumatic, fmt, ui_text, ui_error)
 
         app = runtime.app
         if app is not None and app.recorder.is_recording():
@@ -673,5 +739,6 @@ def serve(runtime: WebRuntime, config, host: str = "0.0.0.0", port: Optional[int
     def index() -> None:
         build_page(runtime, config)
 
-    ui.run(host=host, port=int(port or config.web_port), title=f"全下肢辅助控制台 · {config.profile_title}",
+    title = "全下肢步态采集台" if getattr(config, "session_mode", "") == "only-gait" else "全下肢辅助控制台"
+    ui.run(host=host, port=int(port or config.web_port), title=f"{title} · {config.profile_title}",
            language="zh-CN", reload=False, show=False)

@@ -90,6 +90,10 @@ def build_config(profile_id: str, overrides=None) -> SimpleNamespace:
     config.profile_title = meta.get("title", profile_id)
     config.pneumatic_variant = variant_name
     config.web_port = int(meta.get("web_port", 8080))
+    # 固定实验类型的方案（如仅步态采集 only-gait）；空串表示由 App 的“启用 IMU”决定。
+    config.session_mode = meta.get("session_mode", "")
+    if config.session_mode == "only-gait" and (config.hip_motor_enabled or config.pneumatic_enabled):
+        raise ValueError("仅步态采集方案必须禁用髋电机与膝踝气动")
     config.overrides = clean
     # 气动方案校验不依赖 numpy / 硬件驱动，可在 runner 中提前执行。
     variant = importlib.import_module(f"{__package__}.pneumatics.{variant_name}")

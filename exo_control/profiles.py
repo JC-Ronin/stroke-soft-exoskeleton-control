@@ -2,7 +2,8 @@
 
 只依赖标准库：树莓派上的 runner（系统 python3）也会直接导入本模块列出方案、校验参数。
 方案文件位于 configs/<id>.json，结构：
-    profile  方案元信息（标题、说明、是否默认、硬件改接提示、气动类型、网页端口）
+    profile  方案元信息（标题、说明、是否默认、硬件改接提示、气动类型、网页端口、
+             固定实验类型 session_mode，如仅步态采集为 "only-gait"）
     tunables App 中允许调整的实验参数（键、类型、范围、单位、分组、说明）
     config   该方案专属的配置值，会覆盖 configs/common.json 中的同名项
 App 只能修改 tunables 中列出的键，其余配置只能改仓库里的 JSON 文件。
@@ -83,6 +84,7 @@ def list_profiles() -> list[dict]:
             "hardware_warning": meta.get("hardware_warning", ""),
             "pneumatic_variant": meta.get("pneumatic_variant", ""),
             "web_port": int(meta.get("web_port", 8080)),
+            "session_mode": meta.get("session_mode", ""),
             "tunables": tunables,
         })
     result.sort(key=lambda item: (item["order"], item["id"]))

@@ -14,13 +14,25 @@ from exo_control.config import build_config  # noqa: E402
 
 
 class ProfileTests(unittest.TestCase):
-    def test_only_two_profiles_and_dual_is_default(self):
+    def test_profiles_and_dual_is_default(self):
         items = profiles.list_profiles()
-        self.assertEqual([item["id"] for item in items], ["dual_pump", "single_pump"])
+        self.assertEqual([item["id"] for item in items], ["dual_pump", "single_pump", "only_gait"])
         self.assertTrue(items[0]["default"])
-        self.assertFalse(items[1]["default"])
+        self.assertFalse(items[1]["default"] or items[2]["default"])
         self.assertEqual(items[0]["hardware_warning"], "")
         self.assertIn("改接", items[1]["hardware_warning"])
+        self.assertEqual([item["session_mode"] for item in items], ["", "", "only-gait"])
+
+    def test_only_gait_profile_disables_actuators(self):
+        # 仅步态采集：不助力、无可调参数，校验时禁止打开电机或气动。
+        gait = profiles.list_profiles()[2]
+        self.assertEqual(gait["tunables"], [])
+        c = build_config("only_gait")
+        self.assertEqual(c.session_mode, "only-gait")
+        self.assertFalse(c.hip_motor_enabled or c.pneumatic_enabled)
+        self.assertEqual(build_config("dual_pump").session_mode, "")
+        with self.assertRaises(ValueError):
+            profiles.validate_overrides(profiles.load_profile("only_gait"), {"hip_motor_enabled": True})
 
     def test_tunables_carry_defaults(self):
         dual = profiles.list_profiles()[0]

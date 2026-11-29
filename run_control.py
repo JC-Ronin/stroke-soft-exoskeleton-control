@@ -3,6 +3,7 @@
 用法（树莓派 rpi5-gpio 环境）：
     python run_control.py                                   # 默认方案（双泵全下肢）
     python run_control.py --profile single_pump             # 单泵全下肢（需改接硬件）
+    python run_control.py --profile only_gait               # 仅步态采集（鞋垫 + 七台 IMU，不助力）
     python run_control.py --overrides '{"extension_peak_torque": 4.0}'
     python run_control.py --overrides-file params.json
     python run_control.py --list                            # 列出方案与可调参数
@@ -76,17 +77,19 @@ def main(argv=None) -> int:
     from exo_control.web_ui import WebRuntime, serve
 
     bridge = SessionBridge()
+    # 仅步态采集由方案 only_gait 决定（runner 已校验方案与实验类型一致）；这里再兜底一次。
+    only_gait = config.session_mode == "only-gait" or bridge.mode == "only-gait"
 
     def config_factory():
         built = build_config(profile_id, overrides)
-        if bridge.mode == "only-gait":
+        if only_gait:
             # 仅步态采集：只读鞋垫并记录（另有七台 IMU），髋电机与膝踝气动完全不动作。
+            built.session_mode = "only-gait"
             built.hip_motor_enabled = False
             built.pneumatic_enabled = False
         return built
 
-    if bridge.mode == "only-gait":
-        config = config_factory()
+    config = config_factory()
     runtime = WebRuntime(config_factory, bridge)
     serve(runtime, config, host=args.host, port=args.port)
     return 0
