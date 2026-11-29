@@ -21,7 +21,8 @@
     {"key": "knee_pressure_upper_kpa", "label": "膝关节降速阈值", "type": "float", "min": 10.0, "max": 200.0, "step": 5.0, "unit": "kPa", "group": "膝踝气动", "help": "膝泵气压连续达到该值后，气泵由快速充气降为保持速度。膝部充气不足时增大；膝部感觉过紧时减小。这不是安全限压"},
     {"key": "pump_fast_speed", "label": "快速充气 PWM", "type": "int", "min": 0, "max": 255, "step": 5, "unit": "/255", "group": "膝踝气动", "help": "未达到降速阈值前气泵的驱动值。充气明显偏慢时增大；一般保持 255"},
     {"key": "pump_hold_speed", "label": "保持 PWM", "type": "int", "min": 0, "max": 255, "step": 5, "unit": "/255", "group": "膝踝气动", "help": "达到降速阈值后的驱动值，应不大于快速充气值。压力下降较快、需要补气时增大；压力偏高时减小"},
-    {"key": "exhaust_stage_duration", "label": "每段泄气时长", "type": "float", "min": 0.5, "max": 10.0, "step": 0.5, "unit": "秒", "group": "膝踝气动", "help": "每个关节泄气的时间，两个关节各一段。气囊没有泄干净时增大；想缩短结束等待时减小"}
+    {"key": "exhaust_stage_duration", "label": "每次泄气时长", "type": "float", "min": 0.2, "max": 5.0, "step": 0.1, "unit": "秒", "group": "膝踝气动", "help": "泄气时两个关节轮流各泄一次的时长（默认 0.5 秒）。气囊没有泄干净时增大此项或循环次数"},
+    {"key": "exhaust_cycles", "label": "泄气循环次数", "type": "int", "min": 1, "max": 20, "step": 1, "unit": "次", "group": "膝踝气动", "help": "两个关节轮流泄气的循环次数（默认 6 次，每个关节共泄气 次数 × 每次时长 = 3 秒）。气囊没有泄干净时增大；想缩短结束等待时减小"}
   ],
   "config": {
     "linux_left_insole_port": "/dev/serial/by-path/platform-xhci-hcd.1-usb-0:1.4:1.0-port0",

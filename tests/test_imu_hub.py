@@ -121,8 +121,21 @@ class HubTests(unittest.TestCase):
         pelvic = result["segments"]["pelvic"]
         self.assertLess(pelvic["range_deg"]["yaw"], 1.5)
         self.assertGreater(abs(pelvic["mean_deg"]["yaw"]), 179)
-        self.assertFalse(standing.analyze(segments, 5.0, 0.5)["passed"])
+        # 只按 pitch 判定：yaw 变化 1° 也不影响 0.5° 阈值下通过。
+        self.assertTrue(standing.analyze(segments, 5.0, 0.5)["passed"])
         self.assertFalse(standing.analyze({"pelvic": {"samples": []}}, 5.0, 5.0)["passed"])
+
+    def test_standing_judges_pitch_only(self):
+        def segment(roll, pitch, yaw):
+            # 100 Hz × 5 秒；三个轴分别在 0 与给定幅度之间来回变化。
+            return {"device_id": "x", "samples": [[i, roll * (i % 2), pitch * (i % 2), yaw * (i % 2), 0, 0, 1, 0, 0, 0]
+                                                  for i in range(500)]}
+        calm = standing.analyze({"pelvic": segment(30.0, 1.0, 40.0)}, 5.0, 5.0)
+        self.assertTrue(calm["passed"], calm["failures"])
+        self.assertEqual(calm["segments"]["pelvic"]["pitch_range_deg"], 1.0)
+        moved = standing.analyze({"pelvic": segment(0.0, 8.0, 0.0)}, 5.0, 5.0)
+        self.assertFalse(moved["passed"])
+        self.assertIn("pitch 变化 8.0°", moved["failures"][0])
 
     def test_standing_capture_saves_files(self):
         hub = self.hub

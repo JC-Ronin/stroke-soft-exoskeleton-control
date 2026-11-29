@@ -527,7 +527,7 @@ def build_page(runtime: WebRuntime, config) -> None:
                 with ui.row().classes("standing-box"):
                     standing_threshold = ui.number("静止阈值 °", value=runtime.standing_threshold, min=0.5, max=90,
                                                    step=0.5, format="%.1f").classes("standing-num").props(
-                        'dense outlined title="5 秒内每个部位 roll/pitch/yaw 的变化范围（最大−最小）都不超过该值即通过"')
+                        'dense outlined title="5 秒内每个部位 pitch（矢状面）的变化范围（最大−最小）都不超过该值即通过，roll/yaw 不参与判定"')
                     standing_button = ui.button(
                         f"站立静止采集 {runtime.standing_seconds:g} 秒",
                         on_click=lambda: runtime.start_standing(standing_threshold.value),

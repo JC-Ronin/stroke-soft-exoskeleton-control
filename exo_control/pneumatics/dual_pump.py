@@ -15,8 +15,8 @@
 两个气泵各自先按高速 PWM 运行。电磁阀切换后等待 pressure_settle_seconds 再开始判断该泵连通气囊的气压；
 连续达到规定采样次数、且气压超过该关节的降速阈值（kPa）后，该关节气泵切换为较低的保持 PWM 并继续运行。
 两个关节互不影响；该阈值不是硬限压保护。
-结束泄气：先停止两个气泵，再按停止时的阀位逐个泄气——阀位为 0 的关节先切到 255 保持 exhaust_stage_duration 秒，
-再切回 0；另一关节随后同样处理。顺序随阀位变化，不固定。
+结束泄气：先停止两个气泵，再按停止时的阀位轮流泄气——阀位为 0 的关节先切到 255 保持 exhaust_stage_duration 秒，
+再切回 0；另一关节随后同样处理。两个关节如此轮流 exhaust_cycles 次。顺序随阀位变化，不固定。
 """
 
 from __future__ import annotations
@@ -173,7 +173,8 @@ class PneumaticController:
 
     def wait_shutdown(self) -> None:
         if self.worker and self.worker.is_alive():
-            timeout = 2.0 * float(self.config.exhaust_stage_duration) + 3.0
+            timeout = (2.0 * float(self.config.exhaust_stage_duration) * int(self.config.exhaust_cycles)
+                       + EXHAUST_VALVE_STEADY_SECONDS + 3.0)
             self.worker.join(timeout=timeout)
         self._close_bus()
 
@@ -203,6 +204,9 @@ class PneumaticController:
 
                 if desired == PneumaticMode.EXHAUST_STAGE_1:
                     self._run_exhaust_sequence()
+                    # 手动泄气途中收到结束请求：气囊已泄完，直接退出，不再重复整段泄气。
+                    with self.lock:
+                        shutting_down = shutting_down or self.shutdown_requested
                     if shutting_down:
                         break
                     continue
@@ -273,12 +277,15 @@ class PneumaticController:
         with self.lock:
             steady = {joint: state.valve_on for joint, state in self.joints.items()}
         # 按停止时的阀位决定顺序：阀位为 0 的关节先泄气，即切到相反位置保持 duration 秒再切回原位；另一关节随后同样处理。
-        for stage, joint in enumerate(sorted(JOINTS, key=lambda name: steady[name]), 1):
-            self._set_outputs(0, {**steady, joint: not steady[joint]})
-            with self.lock:
-                self.mode = PneumaticMode.EXHAUST_STAGE_1 if stage == 1 else PneumaticMode.EXHAUST_STAGE_2
-            time.sleep(duration)
-            self._set_outputs(0, steady)
+        # 两个关节如此轮流 exhaust_cycles 次（默认 0.5 秒 × 6 次，每个关节共 3 秒）。
+        order = sorted(JOINTS, key=lambda name: steady[name])
+        for _cycle in range(int(self.config.exhaust_cycles)):
+            for stage, joint in enumerate(order, 1):
+                self._set_outputs(0, {**steady, joint: not steady[joint]})
+                with self.lock:
+                    self.mode = PneumaticMode.EXHAUST_STAGE_1 if stage == 1 else PneumaticMode.EXHAUST_STAGE_2
+                time.sleep(duration)
+                self._set_outputs(0, steady)
 
         self._set_outputs(0, dict.fromkeys(JOINTS, False))
         self._release_all_outputs()

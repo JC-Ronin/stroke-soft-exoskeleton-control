@@ -140,7 +140,7 @@ class PneumaticController:
 
     def wait_shutdown(self) -> None:
         if self.worker and self.worker.is_alive():
-            timeout = 2.0 * float(self.config.exhaust_stage_duration) + 3.0
+            timeout = 2.0 * float(self.config.exhaust_stage_duration) * int(self.config.exhaust_cycles) + 3.0
             self.worker.join(timeout=timeout)
         self._close_bus()
 
@@ -173,6 +173,9 @@ class PneumaticController:
 
                 if desired == PneumaticMode.EXHAUST_STAGE_1:
                     self._run_exhaust_sequence()
+                    # 手动泄气途中收到结束请求：气囊已泄完，直接退出，不再重复整段泄气。
+                    with self.lock:
+                        shutting_down = shutting_down or self.shutdown_requested
                     if shutting_down:
                         break
                     continue
@@ -235,25 +238,27 @@ class PneumaticController:
 
     def _run_exhaust_sequence(self) -> None:
         duration = float(self.config.exhaust_stage_duration)
-        self._set_outputs(
-            0,
-            bool(self.config.exhaust_stage_1_knee_valve_on),
-            bool(self.config.exhaust_stage_1_ankle_valve_on),
-        )
-        with self.lock:
-            self.mode = PneumaticMode.EXHAUST_STAGE_1
-            self.pressure_confirm_count = 0
-            self.pressure_stable = False
-        time.sleep(duration)
+        # 两个泄气阀位轮流各保持 duration 秒，共 exhaust_cycles 次（默认 0.5 秒 × 6 次，每个阀位共 3 秒）。
+        for _cycle in range(int(self.config.exhaust_cycles)):
+            self._set_outputs(
+                0,
+                bool(self.config.exhaust_stage_1_knee_valve_on),
+                bool(self.config.exhaust_stage_1_ankle_valve_on),
+            )
+            with self.lock:
+                self.mode = PneumaticMode.EXHAUST_STAGE_1
+                self.pressure_confirm_count = 0
+                self.pressure_stable = False
+            time.sleep(duration)
 
-        self._set_outputs(
-            0,
-            bool(self.config.exhaust_stage_2_knee_valve_on),
-            bool(self.config.exhaust_stage_2_ankle_valve_on),
-        )
-        with self.lock:
-            self.mode = PneumaticMode.EXHAUST_STAGE_2
-        time.sleep(duration)
+            self._set_outputs(
+                0,
+                bool(self.config.exhaust_stage_2_knee_valve_on),
+                bool(self.config.exhaust_stage_2_ankle_valve_on),
+            )
+            with self.lock:
+                self.mode = PneumaticMode.EXHAUST_STAGE_2
+            time.sleep(duration)
 
         self._set_outputs(0, False, False)
         self._release_all_outputs()

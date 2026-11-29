@@ -1,4 +1,4 @@
-"""双泵泄气顺序测试：先停泵，再按停止时的阀位决定泄气顺序，不固定。
+"""双泵泄气顺序测试：先停泵，再按停止时的阀位决定泄气顺序（不固定），两个关节轮流泄气若干次。
 
 不访问任何硬件：用假的 MotorHAT 记录每次阀、泵驱动值，并替换 sleep。
 """
@@ -61,20 +61,33 @@ class DualExhaustTests(unittest.TestCase):
         controller = self.controller(ankle_on=False, knee_on=True)
         self.run_exhaust(controller)
         self.assertLess(self.first_index("ankle_valve", 255), self.first_index("knee_valve", 0))
-        self.assertEqual(self.sleeps, [2.0, 2.0])
+        self.assertEqual(self.sleeps, [0.5] * 12)
 
     def test_closed_knee_valve_vents_first(self):
         controller = self.controller(ankle_on=True, knee_on=False)
         self.run_exhaust(controller)
         self.assertLess(self.first_index("knee_valve", 255), self.first_index("ankle_valve", 0))
-        self.assertEqual(self.sleeps, [2.0, 2.0])
+        self.assertEqual(self.sleeps, [0.5] * 12)
+
+    def test_joints_alternate_for_each_cycle(self):
+        # 默认 0.5 秒 × 6 次：踝、膝轮流泄气，每个关节各 6 次、共 3 秒。
+        controller = self.controller(ankle_on=False, knee_on=False)
+        self.run_exhaust(controller)
+        vents = [name for name, speed in self.log if name.endswith("_valve") and speed == 255]
+        self.assertEqual(vents, ["ankle_valve", "knee_valve"] * 6)
+
+    def test_exhaust_cycles_override(self):
+        controller = self.controller(ankle_on=False, knee_on=False)
+        controller.config.exhaust_cycles, controller.config.exhaust_stage_duration = 2, 1.0
+        self.run_exhaust(controller)
+        self.assertEqual(self.sleeps, [1.0] * 4)
 
     def test_recently_switched_valve_waits_for_steady_state(self):
         controller = self.controller(ankle_on=False, knee_on=False, switched_at=time.monotonic())
         self.run_exhaust(controller)
-        # 第一次 sleep 为等待阀位稳定（约 0.5 秒），之后才是两段泄气。
+        # 第一次 sleep 为等待阀位稳定（约 0.5 秒），之后才是轮流泄气。
         self.assertTrue(0.4 < self.sleeps[0] <= dual_pump.EXHAUST_VALVE_STEADY_SECONDS)
-        self.assertEqual(self.sleeps[1:], [2.0, 2.0])
+        self.assertEqual(self.sleeps[1:], [0.5] * 12)
 
 
 if __name__ == "__main__":

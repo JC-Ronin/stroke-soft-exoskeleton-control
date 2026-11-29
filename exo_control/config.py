@@ -68,6 +68,8 @@ def _validate_common(config: dict) -> None:
         raise ValueError("pressure_confirm_count must be positive")
     if float(config["pressure_poll_period"]) <= 0 or float(config["exhaust_stage_duration"]) <= 0:
         raise ValueError("pressure_poll_period and exhaust_stage_duration must be positive")
+    if int(config["exhaust_cycles"]) <= 0:
+        raise ValueError("exhaust_cycles must be positive")
     # 禁用髋电机时辅助侧只能来自配置。
     if not isinstance(config["hip_motor_enabled"], bool):
         raise ValueError("hip_motor_enabled must be true or false")

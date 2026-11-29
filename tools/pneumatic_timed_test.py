@@ -158,7 +158,8 @@ def main() -> int:
                     print(f"{elapsed:5.1f}s {snap.mode.value:<10} " + "  ".join(parts))
                 time.sleep(float(config.pressure_poll_period))
     finally:
-        print("\n开始两位置泄气（每阶段 %g 秒），完成后释放全部输出……" % float(config.exhaust_stage_duration))
+        print("\n开始轮流泄气（每次 %g 秒，循环 %d 次），完成后释放全部输出……"
+              % (float(config.exhaust_stage_duration), int(config.exhaust_cycles)))
         pc.begin_shutdown("timed test end")
         pc.wait_shutdown()
         print("结束，最终模式：", pc.snapshot().mode.value)
