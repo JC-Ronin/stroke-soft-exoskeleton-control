@@ -13,12 +13,12 @@
     {"name": "right_foot", "label": "右足"}
   ],
   "default_binding": {
-    "pelvic": "WT5500015245",
-    "left_thigh": "WT5500015269",
-    "right_thigh": "WT5500015324",
-    "left_shank": "WT5500015335",
-    "right_shank": "WT5500015351",
-    "left_foot": "WT5500015406",
-    "right_foot": "WT5500015441"
+    "pelvic": "WT5500015351",
+    "left_thigh": "WT5500015245",
+    "right_thigh": "WT5500015335",
+    "left_shank": "WT5500015441",
+    "right_shank": "WT5500015269",
+    "left_foot": "WT5500015324",
+    "right_foot": "WT5500015406"
   }
 }
