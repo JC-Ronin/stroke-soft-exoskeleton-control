@@ -11,8 +11,8 @@ from pathlib import Path
 import queue
 import threading
 import time
-import uuid
 import numpy as np
+from .imu_client import ImuClient
 from .session_common import EXP_DATA_ROOT, Clock, atomic_json, new_session, shanghai, valid_patient, valid_sid
 
 # 旧布局（无患者 ID）的会话根目录；必须与电脑端 runner.py 的 RECORD_ROOT 一致，数据管理才能找到。
@@ -21,7 +21,7 @@ DATA_ROOT = Path(EXP_DATA_ROOT)
 
 
 class SessionBridge:
-    def __init__(self, root=None, session=None, data_root=None):
+    def __init__(self, root=None, session=None, data_root=None, imu_client=None):
         self.root = Path(root or DEFAULT_ROOT)
         self.data_root = Path(data_root or DATA_ROOT)
         self.session = session
@@ -40,6 +40,9 @@ class SessionBridge:
                 raise ValueError('实验会话路径与编号不一致。')
             self.session_dir = candidate.parent
         self.linked = bool(self.session and self.session.get('linked_imu'))
+        # 实验类型：ctrl-gait（控制+步态，七 IMU）/ only-ctrl（仅控制）/ only-gait（鞋垫+七 IMU，不助力）。
+        self.mode = (self.session or {}).get('mode') or ('ctrl-gait' if self.linked else 'only-ctrl')
+        self.imu = imu_client or (ImuClient() if self.linked else None)
         self.clock = Clock((self.session or {}).get('clock', {}).get('offset_ns', 0))
         self.lock = threading.RLock()
         self.state = {}
@@ -76,28 +79,10 @@ class SessionBridge:
             return {}
 
     def imu_ready(self):
+        """七台 Wi-Fi IMU 都在树莓派 IMU 汇集服务中就绪（有实时数据且频率正常）。"""
         if not self.linked:
             return True
-        presence = self._read('app_presence.json')
-        age = time.monotonic()-presence.get('server_monotonic',0)
-        return bool(presence.get('ready') and 0 <= age < 4)
-
-    def await_imu_start(self, cancel, timeout=12):
-        if not self.linked:
-            return
-        if not self.imu_ready():
-            raise RuntimeError('电脑未在线或七台 IMU 未就绪')
-        request_id = uuid.uuid4().hex
-        self.update(control_state='awaiting_imu',start_request_id=request_id)
-        deadline = time.monotonic()+timeout
-        while time.monotonic()<deadline and not cancel.is_set():
-            ack = self._read('app_start_ack.json')
-            age = time.monotonic()-ack.get('server_monotonic',0)
-            if ack.get('request_id')==request_id and ack.get('recording') and 0<=age<4 and self.imu_ready():
-                self.update(imu_started_epoch_ns=ack.get('imu_started_epoch_ns'))
-                return
-            cancel.wait(.05)
-        raise RuntimeError('启动已取消或未收到电脑 IMU 写盘确认，未启动助力')
+        return self.imu.all_ready()
 
     def update(self, **fields):
         with self.lock:

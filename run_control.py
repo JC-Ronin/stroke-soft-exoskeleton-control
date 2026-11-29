@@ -76,7 +76,18 @@ def main(argv=None) -> int:
     from exo_control.web_ui import WebRuntime, serve
 
     bridge = SessionBridge()
-    runtime = WebRuntime(lambda: build_config(profile_id, overrides), bridge)
+
+    def config_factory():
+        built = build_config(profile_id, overrides)
+        if bridge.mode == "only-gait":
+            # 仅步态采集：只读鞋垫并记录（另有七台 IMU），髋电机与膝踝气动完全不动作。
+            built.hip_motor_enabled = False
+            built.pneumatic_enabled = False
+        return built
+
+    if bridge.mode == "only-gait":
+        config = config_factory()
+    runtime = WebRuntime(config_factory, bridge)
     serve(runtime, config, host=args.host, port=args.port)
     return 0
 

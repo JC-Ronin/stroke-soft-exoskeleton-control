@@ -28,6 +28,49 @@ class WebRuntime:
         self.last_saved = ""
         self.last_action_time = time.time()
         self.cancel = threading.Event()
+        # 站立静止采集（仅带 IMU 的实验）：通过后才允许开始控制/记录。
+        defaults = config_factory()
+        self.standing_seconds = float(getattr(defaults, "standing_capture_seconds", 5.0))
+        self.standing_threshold = float(getattr(defaults, "standing_range_threshold_deg", 5.0))
+        self.standing_busy = False
+        self.standing_until = 0.0
+        self.standing_passed = False
+        self.standing_message = ""
+        self.standing_cancel = threading.Event()
+
+    @property
+    def needs_standing(self):
+        return bool(self.bridge.linked)
+
+    def start_standing(self, threshold=None) -> None:
+        if self.standing_busy or self.running or self.busy or self.bridge.state.get("ended"):
+            return
+        if threshold is not None:
+            self.standing_threshold = float(threshold)
+        if not 0 < self.standing_threshold <= 90:
+            self.standing_message = "阈值应在 0～90° 之间"
+            return
+        from . import standing
+
+        self.standing_busy = True
+        self.standing_cancel.clear()
+        self.standing_until = time.monotonic() + self.standing_seconds
+        self.standing_message = f"采集中：请保持站立静止 {self.standing_seconds:g} 秒"
+
+        def task():
+            try:
+                result = standing.capture(self.bridge.imu, self.bridge, self.standing_seconds,
+                                          self.standing_threshold, self.standing_cancel)
+                self.standing_passed = self.standing_passed or result["passed"]
+                self.standing_message = standing.summary(result)
+                if not result["passed"] and self.standing_passed:
+                    self.standing_message += "（已有通过的记录）"
+            except Exception as exc:
+                self.standing_message = "采集失败：" + str(exc)
+            finally:
+                self.standing_busy = False
+
+        threading.Thread(target=task, name="standing-capture", daemon=True).start()
 
     def communication_status(self):
         app = self.app
@@ -37,7 +80,8 @@ class WebRuntime:
 
     def can_start(self):
         return bool(not self.busy and not self.running and self.app and self.app.check.ready()
-                    and self.bridge.imu_ready() and not self.bridge.state.get("ended"))
+                    and self.bridge.imu_ready() and not self.bridge.state.get("ended")
+                    and not self.standing_busy and (self.standing_passed or not self.needs_standing))
 
     def check_communications(self):
         if self.running or self.busy or self.bridge.state.get("ended"):
@@ -92,7 +136,7 @@ class WebRuntime:
 
     def start_control(self) -> None:
         if not self.can_start():
-            self._set_status("Ready to start", "通信检查或 IMU 联动尚未就绪，请先检查")
+            self._set_status("Ready to start", "通信检查、七台 IMU 或站立静止采集尚未就绪")
             return
         self.cancel.clear()
 
@@ -102,8 +146,7 @@ class WebRuntime:
             try:
                 if not app or not app.check.ready():
                     raise RuntimeError("通信检查失效，请重新检查")
-                # 先等电脑实际启动记录并确认，再开启设备控制。普通模式自动记录鞋垫。
-                self.bridge.await_imu_start(self.cancel)
+                # 先开始记录（鞋垫/控制 + 七台 IMU 同时开始），再开启设备控制。
                 if self.cancel.is_set() or not app.check.ready():
                     raise RuntimeError("启动已取消或通信检查失效")
                 app.start_recording()
@@ -118,7 +161,7 @@ class WebRuntime:
                         else:
                             app.check.close()
                     finally:
-                        if app.recorder.is_recording():
+                        if app.recorder.is_recording() or app.imu_recording:
                             app.stop_recording_and_save()
                 self.bridge.end_without_recording("control_start_failed")
                 raise
@@ -175,7 +218,7 @@ class WebRuntime:
                 else:
                     app.check.close()
             finally:
-                if app.recorder.is_recording():
+                if app.recorder.is_recording() or app.imu_recording:
                     paths = app.stop_recording_and_save()
                     self.last_saved = f"{paths[2]} 帧 · {getattr(paths[0], 'name', paths[0])}"
                 else:
@@ -189,6 +232,7 @@ class WebRuntime:
         self.run_in_worker(task)
 
     def shutdown(self):
+        self.standing_cancel.set()
         self.end_control()
         if self.worker and self.worker is not threading.current_thread():
             self.worker.join(25)
@@ -249,6 +293,7 @@ STATUS_TONES = {
     "Running": "ok", "Ready to start": "info", "Checking": "busy", "Starting": "busy",
     "Releasing": "busy", "Exhausting": "busy", "Zero torque": "warn", "Error": "bad",
 }
+MODE_TEXT = {"ctrl-gait": "控制 + 步态（7 IMU）", "only-ctrl": "仅控制", "only-gait": "仅步态采集（不助力）"}
 
 
 def ui_text(value: str) -> str:
@@ -302,6 +347,10 @@ body { background:var(--bg); color:var(--text); font-family:"Inter","PingFang SC
 .comm { font-size:12px; padding:4px 10px; border-radius:8px; background:rgba(148,163,184,.08); border:1px solid var(--line); color:#cbd5e1; }
 .comm.ok { background:rgba(52,211,153,.10); border-color:rgba(52,211,153,.30); color:#a7f3d0; }
 .comm.off { color:var(--muted); }
+.standing-box { gap:6px; align-items:center; flex-wrap:nowrap; padding:2px 6px; border-radius:10px;
+  border:1px solid rgba(45,212,191,.30); background:rgba(45,212,191,.06); }
+.standing-num { width:96px; }
+.standing-box .comm { max-width:420px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .params { min-width:0; flex:1 1 0; font-size:12px; color:#cbd5e1; padding:4px 10px; border-radius:8px; background:rgba(96,165,250,.07);
   border:1px dashed rgba(96,165,250,.28); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .grid-main { width:100%; min-height:0; display:grid; grid-template-columns:.86fr .86fr 1.02fr 1.42fr; gap:10px; align-items:stretch; flex:1 1 0; overflow:hidden; }
@@ -437,20 +486,37 @@ def build_page(runtime: WebRuntime, config) -> None:
             with ui.row().classes("items-center gap-4"):
                 ui.label("全下肢辅助控制台").classes("brand-title")
                 ui.label(config.profile_title).classes("badge")
+                ui.label(MODE_TEXT.get(bridge.mode, bridge.mode)).classes("badge")
                 status_pill = ui.label("待机").classes("status-pill")
             with ui.row().classes("button-row"):
-                check_button = ui.button("检查通信（零力矩）", on_click=runtime.check_communications,
+                only_gait = bridge.mode == "only-gait"
+                check_button = ui.button("检查鞋垫通信" if only_gait else "检查通信（零力矩）",
+                                         on_click=runtime.check_communications,
                                          color="blue").classes("control-btn")
-                start_button = ui.button("开始控制并记录", on_click=runtime.start_control,
-                                         color="positive").classes("control-btn")
+                start_button = ui.button("开始记录（仅步态，无助力）" if only_gait else "开始控制并记录",
+                                         on_click=runtime.start_control, color="positive").classes("control-btn")
                 start_button.disable()
-                ui.button("髋力矩归零", on_click=runtime.zero_torque, color="indigo").classes("control-btn")
-                ui.button("气囊泄气", on_click=runtime.exhaust_airbags, color="purple").classes("control-btn")
-                ui.button("结束控制并释放", on_click=runtime.end_control, color="negative").classes("control-btn")
+                if not only_gait:
+                    ui.button("髋力矩归零", on_click=runtime.zero_torque, color="indigo").classes("control-btn")
+                    ui.button("气囊泄气", on_click=runtime.exhaust_airbags, color="purple").classes("control-btn")
+                ui.button("结束记录" if only_gait else "结束控制并释放", on_click=runtime.end_control,
+                          color="negative").classes("control-btn")
 
         with ui.row().classes("infobar"):
             for key in ("left", "right", "motor", "imu"):
                 labels["comm_" + key] = ui.label("未检查").classes("comm off")
+            standing_button = standing_threshold = None
+            if runtime.needs_standing:
+                # 站立静止采集与其判定阈值放在一起，阈值可针对具体患者现场放宽。
+                with ui.row().classes("standing-box"):
+                    standing_threshold = ui.number("静止阈值 °", value=runtime.standing_threshold, min=0.5, max=90,
+                                                   step=0.5, format="%.1f").classes("standing-num").props(
+                        'dense outlined title="5 秒内每个部位 roll/pitch/yaw 的变化范围（最大−最小）都不超过该值即通过"')
+                    standing_button = ui.button(
+                        f"站立静止采集 {runtime.standing_seconds:g} 秒",
+                        on_click=lambda: runtime.start_standing(standing_threshold.value),
+                        color="teal").classes("control-btn")
+                    labels["standing_result"] = ui.label("开始前必须完成").classes("comm")
             labels["saved"] = ui.label("").classes("comm ok")
             labels["saved"].set_visibility(False)
             params = _describe_overrides(config)
@@ -508,12 +574,26 @@ def build_page(runtime: WebRuntime, config) -> None:
             label.classes(replace="comm ok" if item["ready"] else "comm")
         imu_label = labels["comm_imu"]
         if bridge.linked:
-            imu_ready = bridge.imu_ready()
-            imu_label.text = "IMU 七台就绪" if imu_ready else "IMU 等待电脑 / 七台就绪"
-            imu_label.classes(replace="comm ok" if imu_ready else "comm")
+            imu_status = bridge.imu.status() or {}
+            ready, total = imu_status.get("ready_count", 0), imu_status.get("total", 7)
+            imu_label.text = f"IMU {ready}/{total} 就绪" if imu_status else "IMU 汇集服务未运行"
+            imu_label.classes(replace="comm ok" if imu_status and ready >= total else "comm")
         else:
             imu_label.text = "IMU 未启用"
             imu_label.classes(replace="comm off")
+        if standing_button is not None:
+            standing_button.set_enabled(not runtime.standing_busy and not busy and not running
+                                        and not bridge.state.get("ended"))
+            standing_threshold.set_enabled(not runtime.standing_busy and not running)
+            result = labels["standing_result"]
+            if runtime.standing_busy:
+                left = max(runtime.standing_until - time.monotonic(), 0.0)
+                result.text = f"采集中，请保持站立静止… {left:.1f} 秒" if left > 0 else "正在核对…"
+                result.classes(replace="comm")
+            else:
+                result.text = runtime.standing_message or "开始前必须完成"
+                result.classes(replace="comm ok" if runtime.standing_passed else "comm")
+            result.props(f'title="{result.text}"')
         start_button.set_enabled(runtime.can_start())
         check_button.set_enabled(not busy and not running and not bridge.state.get("ended"))
 

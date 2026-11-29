@@ -38,6 +38,7 @@ class Application:
         self.motor_lock = threading.Lock()
         self.motor_thread: Optional[threading.Thread] = None
         self.recorder = ControlRecorder(getattr(config, "record_dir", None), bridge, self.variant)
+        self.imu_recording = False
         self.pneumatics = self.variant.PneumaticController(config)
         self.last_control_phase = AssistPhase.WAITING
         self.hip_motor_enabled = bool(config.hip_motor_enabled)
@@ -168,7 +169,30 @@ class Application:
         self.check.closed = True
 
     def start_recording(self) -> None:
+        # 鞋垫/控制数据与七台 IMU 数据同时开始记录，文件前缀相同；IMU 由汇集服务写入同一实验目录，
+        # 两者的 receive_monotonic_ns 都是树莓派单调钟，epoch_ns 用同一时钟锚点换算。
         self.recorder.start()
+        bridge = self.recorder.bridge
+        if not bridge.linked:
+            return
+        try:
+            if not bridge.imu_ready():
+                raise RuntimeError("七台 IMU 未全部就绪，未开始记录")
+            bridge.imu.start_recording(bridge.directory, self.recorder.prefix, bridge.clock.metadata())
+            self.imu_recording = True
+            bridge.update(imu_file=self.recorder.prefix + "_imu.csv")
+        except Exception:
+            self.recorder.stop_and_save()
+            raise
 
     def stop_recording_and_save(self):
-        return self.recorder.stop_and_save()
+        result = self.recorder.stop_and_save()
+        if self.imu_recording:
+            self.imu_recording = False
+            bridge = self.recorder.bridge
+            try:
+                summary = bridge.imu.stop_recording()["recording"] or {}
+                bridge.update(imu_rows=summary.get("rows"), imu_error=summary.get("error", ""))
+            except Exception as exc:
+                bridge.update(imu_error="IMU 记录结束失败：" + str(exc))
+        return result

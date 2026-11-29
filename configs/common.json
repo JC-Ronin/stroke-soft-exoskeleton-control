@@ -58,5 +58,7 @@
   "exhaust_stage_1_ankle_valve_on": false,
   "exhaust_stage_1_knee_valve_on": true,
   "exhaust_stage_2_ankle_valve_on": true,
-  "exhaust_stage_2_knee_valve_on": false
+  "exhaust_stage_2_knee_valve_on": false,
+  "standing_capture_seconds": 5.0,
+  "standing_range_threshold_deg": 5.0
 }

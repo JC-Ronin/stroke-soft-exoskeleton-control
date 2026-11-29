@@ -1,0 +1,24 @@
+{
+  "_comment": "七台 WT901PWIFI 的部位与默认绑定。现场绑定由电脑 App 的“IMU”选项卡保存到树莓派 ~/.local/share/lowerlimb-control/imu_binding.json，优先于这里的默认值。",
+  "tcp_port": 1399,
+  "http_port": 8090,
+  "nominal_rate_hz": 100,
+  "segments": [
+    {"name": "pelvic", "label": "骨盆"},
+    {"name": "left_thigh", "label": "左大腿"},
+    {"name": "right_thigh", "label": "右大腿"},
+    {"name": "left_shank", "label": "左小腿"},
+    {"name": "right_shank", "label": "右小腿"},
+    {"name": "left_foot", "label": "左足"},
+    {"name": "right_foot", "label": "右足"}
+  ],
+  "default_binding": {
+    "pelvic": "WT5500015245",
+    "left_thigh": "WT5500015269",
+    "right_thigh": "WT5500015324",
+    "left_shank": "WT5500015335",
+    "right_shank": "WT5500015351",
+    "left_foot": "WT5500015406",
+    "right_foot": "WT5500015441"
+  }
+}

@@ -9,7 +9,9 @@ import threading
 import time
 
 TZ = ZoneInfo('Asia/Shanghai')
-SID_PATTERN = r'\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-\d{3}_[\w-]{1,40}'
+SID_PATTERN = r'\d{4}-\d{2}-\d{2}-\d{2}-\d{2}-\d{2}-\d{3}_[\w-]{1,60}'
+# 实验类型：控制+步态（7 IMU）、仅控制（无 IMU）、仅步态采集（鞋垫+7 IMU，不助力）；写入文件夹名的中间段。
+MODES = ('ctrl-gait', 'only-ctrl', 'only-gait')
 # 按患者分目录存放的实验数据根目录（目录 A），与线上数据仓库同名；树莓派路径，电脑端只作字符串使用。
 EXP_DATA_ROOT = '/home/jcronin/stroke-soft-exoskeleton-exp-data'
 
@@ -43,14 +45,19 @@ def valid_sid(sid):
     return sid
 
 
-def new_session(suffix, linked, clock=None, patient_id=None):
+def new_session(suffix, linked, clock=None, patient_id=None, mode=None):
     suffix = valid_suffix(suffix, required=patient_id is not None)
-    session = {'session_id': shanghai(time.time_ns()) + '_' + suffix, 'suffix': suffix,
+    if mode is not None and mode not in MODES:
+        raise ValueError('实验类型无效。')
+    middle = mode + '_' if mode else ''
+    session = {'session_id': shanghai(time.time_ns()) + '_' + middle + suffix, 'suffix': suffix,
                'linked_imu': bool(linked), 'timezone': 'Asia/Shanghai', 'schema': 1,
                'clock': clock or {}, 'created_at': shanghai(time.time_ns())}
     if patient_id is not None:
         # 有患者 ID 的会话存放在 EXP_DATA_ROOT/<患者ID>/<编号>/。
         session['patient_id'] = valid_patient(patient_id)
+    if mode:
+        session['mode'] = mode
     return session
 
 
